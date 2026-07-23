@@ -1,0 +1,30 @@
+{
+  "name": "@motif/renderer",
+  "version": "0.0.0",
+  "description": "Motif vector render pipeline: adapters, SVG normalization, and deterministic hashing.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/core": "workspace:*",
+    "@resvg/resvg-js": "^2.6.2",
+    "canvas": "^3.1.0",
+    "sharp": "^0.35.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
