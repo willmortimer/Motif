@@ -1,0 +1,36 @@
+{
+  "name": "motif",
+  "version": "0.0.0",
+  "description": "Motif: agent-native visual design harness — CLI, config helpers, and core API.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "motif": "./bin/motif.mjs"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/cache": "workspace:*",
+    "@motif/cli": "workspace:*",
+    "@motif/core": "workspace:*",
+    "@motif/gallery": "workspace:*",
+    "@motif/project": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "@motif/vite-plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
