@@ -1,0 +1,28 @@
+{
+  "name": "@motif/gallery",
+  "version": "0.0.0",
+  "description": "Motif human-review gallery (Preact + Vite).",
+  "type": "module",
+  "exports": {
+    ".": "./src/main.tsx",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.html",
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "preact": "^10.26.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

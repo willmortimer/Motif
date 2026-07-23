@@ -1,0 +1,30 @@
+{
+  "name": "@motif/vite-plugin",
+  "version": "0.0.0",
+  "description": "Vite plugin and dev server for the Motif gallery.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/gallery": "workspace:*",
+    "@motif/project": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "vite": "^6.3.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
