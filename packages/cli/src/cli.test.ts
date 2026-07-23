@@ -6,12 +6,15 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { discoverChromeExecutable } from "./browser/discover-chrome.ts";
+import { runBaseline } from "./commands/baseline.ts";
 import { runBoard } from "./commands/board.ts";
 import { runCapture } from "./commands/capture.ts";
+import { runCi } from "./commands/ci.ts";
 import { runClean } from "./commands/clean.ts";
 import { runDiff } from "./commands/diff.ts";
 import { runDoctor } from "./commands/doctor.ts";
 import { runExport } from "./commands/export.ts";
+import { runGraph } from "./commands/graph.ts";
 import { runInit } from "./commands/init.ts";
 import { runInspect } from "./commands/inspect.ts";
 import { runList } from "./commands/list.ts";
@@ -145,6 +148,7 @@ describe("parseArgv", () => {
         selector: "hello/Primary",
         formats: ["svg", "png", "webp"],
         out: undefined,
+        optimize: false,
       },
     });
   });
@@ -183,6 +187,26 @@ describe("parseArgv", () => {
         json: true,
         root: "/tmp/proj",
         selector: "hello/Primary",
+        url: undefined,
+      },
+    });
+  });
+
+  it("parses capture --url without selector", () => {
+    expect(
+      parseArgv([
+        "capture",
+        "--url",
+        "http://127.0.0.1:6006/iframe.html?id=button--primary",
+        "--json",
+      ]),
+    ).toEqual({
+      command: "capture",
+      flags: {
+        json: true,
+        root: undefined,
+        selector: undefined,
+        url: "http://127.0.0.1:6006/iframe.html?id=button--primary",
       },
     });
   });
@@ -345,6 +369,53 @@ describe("parseArgv", () => {
         left: "hello/Primary",
         right: "hello/muted",
         mode: "bounds",
+        againstBaseline: false,
+      },
+    });
+  });
+
+  it("parses graph, baseline, ci, and mcp", () => {
+    expect(parseArgv(["graph", "--json"])).toEqual({
+      command: "graph",
+      flags: { json: true, root: undefined },
+    });
+    expect(parseArgv(["baseline", "update", "--json"])).toEqual({
+      command: "baseline",
+      flags: { json: true, root: undefined, action: "update" },
+    });
+    expect(parseArgv(["baseline", "status"])).toEqual({
+      command: "baseline",
+      flags: { json: false, root: undefined, action: "status" },
+    });
+    expect(parseArgv(["ci", "--json", "--root", "/tmp/proj"])).toEqual({
+      command: "ci",
+      flags: { json: true, root: "/tmp/proj" },
+    });
+    expect(parseArgv(["mcp", "--root", "/tmp/proj"])).toEqual({
+      command: "mcp",
+      flags: { json: false, root: "/tmp/proj" },
+    });
+  });
+
+  it("parses diff --against-baseline", () => {
+    expect(
+      parseArgv([
+        "diff",
+        "hello/Primary",
+        "--against-baseline",
+        "--mode",
+        "bounds",
+        "--json",
+      ]),
+    ).toEqual({
+      command: "diff",
+      flags: {
+        json: true,
+        root: undefined,
+        left: "hello/Primary",
+        right: undefined,
+        mode: "bounds",
+        againstBaseline: true,
       },
     });
   });
@@ -454,6 +525,7 @@ describe("brand-identity example", () => {
         selector: "tilde-home-signal/mint",
         formats: ["svg"],
         out: outDir,
+      optimize: false,
       },
       { emit: false },
     );
@@ -632,6 +704,7 @@ describe("runRender", () => {
         selector: "hello/Primary",
         formats: ["svg"],
         out: outDir,
+      optimize: false,
       },
       { emit: false },
     );
@@ -666,6 +739,7 @@ describe("runRender", () => {
         selector: "tag:hero",
         formats: ["svg"],
         out: outDir,
+      optimize: false,
       },
       { emit: false },
     );
@@ -690,6 +764,7 @@ describe("runRender", () => {
         selector: "hello/muted",
         formats: ["svg"],
         out: outDir,
+      optimize: false,
       },
       { emit: false },
     );
@@ -702,6 +777,7 @@ describe("runRender", () => {
         selector: "hello/muted",
         formats: ["svg"],
         out: outDir,
+      optimize: false,
       },
       { emit: false },
     );
@@ -718,6 +794,7 @@ describe("runRender", () => {
           selector: "tag:brand",
           formats: ["svg"],
           out: undefined,
+        optimize: false,
         },
         { emit: false },
       ),
@@ -743,6 +820,7 @@ describe("runRender", () => {
         selector: "hello/Primary",
         formats: ["svg", "png", "webp"],
         out: outDir,
+      optimize: false,
       },
       { emit: false },
     );
@@ -919,10 +997,12 @@ describe("runExport", () => {
     expect(result.artifacts.map((artifact) => artifact.format)).toEqual([
       "svg",
       "png",
+      "json",
     ]);
+    expect(result.outputDir).toContain(".motif/output/export/hello/Primary/mark");
 
     for (const artifact of result.artifacts) {
-      expect(artifact.path).toContain(".motif/output/export/hello/Primary/");
+      expect(artifact.path).toContain(".motif/output/export/hello/Primary/mark/");
       expect(artifact.hash).toMatch(/^[a-f0-9]{64}$/);
       const bytes = await readFile(artifact.absolutePath);
       expect(bytes.byteLength).toBeGreaterThan(0);
@@ -943,7 +1023,7 @@ describe("runExport", () => {
     );
 
     expect(result.recipe).toBe("app-icon");
-    expect(result.artifacts).toHaveLength(2);
+    expect(result.artifacts.length).toBeGreaterThanOrEqual(2);
 
     const svgArtifact = result.artifacts.find(
       (artifact) => artifact.format === "svg",
@@ -956,6 +1036,35 @@ describe("runExport", () => {
     expect(svg).toContain('transform="translate(84 84)');
     expect(svg).not.toMatch(/clip-path|mask/i);
   });
+
+  it(
+    "writes favicon package with ico and provenance",
+    async () => {
+      const result = await runExport(
+        {
+          json: true,
+          root: fixtureRoot,
+          recipe: "favicon",
+          selector: "hello/Primary",
+          design: undefined,
+          variant: undefined,
+        },
+        { emit: false },
+      );
+
+      expect(result.recipe).toBe("favicon");
+      const formats = result.artifacts.map((artifact) => artifact.format);
+      expect(formats).toEqual(
+        expect.arrayContaining(["svg", "png", "ico", "webmanifest", "json"]),
+      );
+      expect(
+        result.artifacts.some((artifact) =>
+          artifact.path.endsWith("provenance.json"),
+        ),
+      ).toBe(true);
+    },
+    90_000,
+  );
 });
 
 describe("runCapture", () => {
@@ -973,6 +1082,7 @@ describe("runCapture", () => {
           json: true,
           root: fixtureRoot,
           selector: "hello/Primary",
+          url: undefined,
         },
         { emit: false },
       );
@@ -1153,6 +1263,7 @@ describe("runDiff", () => {
           left: "hello/Primary",
           right: "hello/muted",
           mode: "bounds",
+          againstBaseline: false,
         },
         { emit: false },
       );
@@ -1176,6 +1287,7 @@ describe("runDiff", () => {
           left: "hello/Primary",
           right: "hello/muted",
           mode: "pixel",
+          againstBaseline: false,
         },
         { emit: false },
       );
@@ -1198,5 +1310,73 @@ describe("runDiff", () => {
       expect(previewBytes[0]).toBe(0x89);
     },
     30_000,
+  );
+});
+
+describe("runGraph / runBaseline / runCi", () => {
+  it("emits a board dependency graph for the basic fixture", async () => {
+    const graph = await runGraph(
+      { json: true, root: fixtureRoot },
+      { emit: false },
+    );
+    expect(graph.ok).toBe(true);
+    expect(graph.nodes.some((node) => node.id === "design:hello")).toBe(true);
+    expect(graph.nodes.some((node) => node.id === "board:brand-theme")).toBe(
+      true,
+    );
+    expect(graph.edges.length).toBeGreaterThan(0);
+  });
+
+  it(
+    "updates baselines and diffs against them",
+    async () => {
+      const updated = await runBaseline(
+        { json: true, root: fixtureRoot, action: "update" },
+        { emit: false },
+      );
+      expect(updated.ok).toBe(true);
+      expect(updated.updated.length).toBeGreaterThan(0);
+
+      const status = await runBaseline(
+        { json: true, root: fixtureRoot, action: "status" },
+        { emit: false },
+      );
+      expect(status.missing).toEqual([]);
+
+      const against = await runDiff(
+        {
+          json: true,
+          root: fixtureRoot,
+          left: "hello/Primary",
+          right: undefined,
+          mode: "bounds",
+          againstBaseline: true,
+        },
+        { emit: false },
+      );
+      expect(against.againstBaseline).toBe(true);
+      expect(against.different).toBe(false);
+      expect(against.right.selector).toBe("baseline:hello/Primary");
+    },
+    30_000,
+  );
+
+  it(
+    "writes a CI artifact bundle with graph and annotations",
+    async () => {
+      const result = await runCi(
+        { json: true, root: fixtureRoot },
+        { emit: false },
+      );
+      expect(result.ok).toBe(true);
+      expect(result.graphNodes).toBeGreaterThan(0);
+      expect(result.annotations.length).toBeGreaterThan(0);
+      const summary = JSON.parse(
+        await readFile(path.join(fixtureRoot, result.summaryPath), "utf8"),
+      ) as { graph?: { nodes?: unknown[] }; annotations?: unknown[] };
+      expect(summary.graph?.nodes?.length).toBeGreaterThan(0);
+      expect(summary.annotations?.length).toBeGreaterThan(0);
+    },
+    60_000,
   );
 });

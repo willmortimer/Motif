@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -16,6 +16,7 @@ import type { DiffFlags, DiffMode } from "../parse-argv.ts";
 import { CliError, writeDiagnostic, writeJson, writeLine } from "../protocol.ts";
 import { requireRenderedSvg } from "../require-rendered-svg.ts";
 import { requireSingleSelectorMatch } from "../resolve-selector.ts";
+import { baselineSvgPath } from "./baseline.ts";
 
 export interface DiffArtifactResult {
   kind: "preview";
@@ -37,6 +38,7 @@ export interface DiffResult {
   different: boolean;
   metrics: BoundsDiffMetrics | RasterDiffMetrics;
   artifacts?: DiffArtifactResult[];
+  againstBaseline?: boolean;
 }
 
 function relativeOutputPath(
@@ -102,23 +104,60 @@ export async function runDiff(
   const project = await loadProjectCli(flags.root ?? process.cwd());
 
   const leftMatch = requireSingleSelectorMatch(project, flags.left);
-  const rightMatch = requireSingleSelectorMatch(project, flags.right);
-
   const left = renderSide(leftMatch);
-  const right = renderSide(rightMatch);
+
+  let rightSvg: string;
+  let rightSide: DiffSideResult;
+  let rightPixelRatio = 1;
+
+  if (flags.againstBaseline) {
+    const baselinePath = baselineSvgPath(
+      project,
+      leftMatch.designId,
+      leftMatch.variantId,
+    );
+    try {
+      rightSvg = await readFile(baselinePath, "utf8");
+    } catch {
+      throw new CliError(
+        `No baseline for ${flags.left}. Run: motif baseline update`,
+        ExitCode.DesignDiscovery,
+        { selector: flags.left, baselinePath },
+      );
+    }
+    rightSide = {
+      selector: `baseline:${flags.left}`,
+      designId: leftMatch.designId,
+      variantId: leftMatch.variantId,
+    };
+    rightPixelRatio = leftMatch.design.definition.canvas.pixelRatio ?? 1;
+  } else {
+    if (flags.right === undefined) {
+      throw new CliError(
+        "diff requires a right selector unless --against-baseline is set",
+        ExitCode.Usage,
+      );
+    }
+    const rightMatch = requireSingleSelectorMatch(project, flags.right);
+    const right = renderSide(rightMatch);
+    rightSvg = right.svg;
+    rightSide = right.side;
+    rightPixelRatio = rightMatch.design.definition.canvas.pixelRatio ?? 1;
+  }
 
   let result: DiffResult;
 
   switch (flags.mode) {
     case "bounds": {
-      const bounds = diffSvgBounds(left.svg, right.svg);
+      const bounds = diffSvgBounds(left.svg, rightSvg);
       result = {
         ok: true,
         mode: "bounds",
         left: left.side,
-        right: right.side,
+        right: rightSide,
         different: bounds.different,
         metrics: bounds.metrics,
+        ...(flags.againstBaseline ? { againstBaseline: true } : {}),
       };
       break;
     }
@@ -126,21 +165,19 @@ export async function runDiff(
     case "alpha": {
       const leftPixelRatio =
         leftMatch.design.definition.canvas.pixelRatio ?? 1;
-      const rightPixelRatio =
-        rightMatch.design.definition.canvas.pixelRatio ?? 1;
 
       let leftPng;
       let rightPng;
       try {
         leftPng = rasterizeSvgToPng(left.svg, { pixelRatio: leftPixelRatio });
-        rightPng = rasterizeSvgToPng(right.svg, {
+        rightPng = rasterizeSvgToPng(rightSvg, {
           pixelRatio: rightPixelRatio,
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new CliError(`Rasterize failed: ${message}`, ExitCode.Render, {
           left: left.side.selector,
-          right: right.side.selector,
+          right: rightSide.selector,
         });
       }
 
@@ -151,14 +188,14 @@ export async function runDiff(
         const message = error instanceof Error ? error.message : String(error);
         throw new CliError(`Diff failed: ${message}`, ExitCode.Render, {
           left: left.side.selector,
-          right: right.side.selector,
+          right: rightSide.selector,
           mode: flags.mode,
         });
       }
 
       const previewName = previewFileName(
         left.side.selector,
-        right.side.selector,
+        rightSide.selector,
         flags.mode,
       );
       const absolutePath = path.join(project.outputDir, "diff", previewName);
@@ -175,10 +212,11 @@ export async function runDiff(
         ok: true,
         mode: flags.mode,
         left: left.side,
-        right: right.side,
+        right: rightSide,
         different: raster.different,
         metrics: raster.metrics,
         artifacts: [artifact],
+        ...(flags.againstBaseline ? { againstBaseline: true } : {}),
       };
       break;
     }

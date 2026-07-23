@@ -20,9 +20,9 @@ Highlights:
 - TypeScript monorepo; Vite-owned gallery (Preact); pnpm in this repo; host projects need not use pnpm.
 - Agent CLI: `--json` stdout only; diagnostics on stderr; exit codes in docs/07.
 - Selectors: `design/variant`, `tag:<name>`, `status:<name>` (e.g. `tag:featured`, `status:candidate`).
-- Commands: `init`, `list`, `inspect`, `render`, `dev`, `board`, `capture`, `validate`, `export`, `matrix`, `diff`, `doctor`, `clean`.
+- Commands: `init`, `list`, `inspect`, `render`, `dev`, `board`, `capture`, `validate`, `export`, `matrix`, `diff`, `doctor`, `clean`, `graph`, `baseline`, `ci`, `mcp`.
 - Deterministic renders; localhost + filesystem allowlist; no external network in deterministic CI mode by default.
-- Core adapters stay light; heavy graphics engines are optional packages (`@motif/adapter-paper`, `adapter-svgjs`, `adapter-satori`, `adapter-p5`, `adapter-canvas`, `adapter-three`, `adapter-storybook`).
+- Core adapters stay light; heavy graphics engines are optional packages (`@motif/adapter-paper`, `adapter-svgjs`, `adapter-satori`, `adapter-p5`, `adapter-canvas`, `adapter-three`, `adapter-storybook`, `adapter-react`, `adapter-vue`, `adapter-svelte`, `adapter-solid`).
 
 ## Working agreements
 

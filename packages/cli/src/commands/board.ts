@@ -10,10 +10,12 @@ import {
 } from "@motif/project";
 import {
   collectPaletteSwatches,
+  composeAppMockupBoard,
   composeBrandThemeBoard,
   composeContactSheetBoard,
   composeIdentityComparisonBoard,
-  encodePngToWebp,
+  composeSafeAreaBoard,
+  encodePngToFormat,
   isBuiltinBoardId,
   normalizeSvg,
   rasterizeSvgToPng,
@@ -229,6 +231,41 @@ function synthesizeBuiltinSvg(
       });
       return composeIdentityComparisonBoard({ panels });
     }
+    case "safe-area": {
+      if (!flags.design) {
+        throw new CliError(
+          "safe-area requires --design <id>",
+          ExitCode.Usage,
+        );
+      }
+      const design = requireDesign(project, flags.design);
+      const variantId = pickVariantId(design);
+      return composeSafeAreaBoard({
+        title: design.title,
+        designId: design.id,
+        markSvg: renderDesignSvg(design, variantId),
+        ...(design.definition.canvas.background !== undefined &&
+        design.definition.canvas.background !== "transparent"
+          ? { background: design.definition.canvas.background }
+          : {}),
+      });
+    }
+    case "app-mockup": {
+      if (!flags.design) {
+        throw new CliError(
+          "app-mockup requires --design <id>",
+          ExitCode.Usage,
+        );
+      }
+      const design = requireDesign(project, flags.design);
+      const variantId = pickVariantId(design);
+      return composeAppMockupBoard({
+        title: design.title,
+        designId: design.id,
+        markSvg: renderDesignSvg(design, variantId),
+        productName: design.title,
+      });
+    }
     default: {
       const exhaustive: never = boardId;
       return exhaustive;
@@ -332,19 +369,31 @@ export async function runBoard(
         continue;
       }
 
-      const webp = await encodePngToWebp(pngRaster.data);
-      await writeArtifact(absolutePath, webp.data);
-      const contentHash = hashContent(webp.data);
-      artifacts.push({
-        format,
-        path: relativeOutputPath(project.root, absolutePath),
-        absolutePath,
-        width: webp.width,
-        height: webp.height,
-        hash: contentHash,
-        sha256: contentHash,
-      });
+      if (format === "webp" || format === "jpeg" || format === "avif") {
+        const encoded = await encodePngToFormat(pngRaster.data, format);
+        await writeArtifact(absolutePath, encoded.data);
+        const contentHash = hashContent(encoded.data);
+        artifacts.push({
+          format,
+          path: relativeOutputPath(project.root, absolutePath),
+          absolutePath,
+          width: encoded.width,
+          height: encoded.height,
+          hash: contentHash,
+          sha256: contentHash,
+        });
+        continue;
+      }
+
+      const _exhaustive: never = format;
+      throw new CliError(
+        `Unsupported format: ${_exhaustive}`,
+        ExitCode.Usage,
+      );
     } catch (error) {
+      if (error instanceof CliError) {
+        throw error;
+      }
       const message = error instanceof Error ? error.message : String(error);
       throw new CliError(
         `Failed to write board output: ${message}`,

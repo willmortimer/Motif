@@ -16,13 +16,19 @@ describe("adapters-storybook example", () => {
   it("loads story-fixture with Primary and Accent variants", async () => {
     const project = await loadProject(exampleRoot);
     const ids = listDesigns(project).map((design) => design.id);
-    expect(ids).toEqual(["story-fixture"]);
+    expect(ids).toEqual(["portable-fixture", "story-fixture"]);
 
     expect(
       listVariants(project, "story-fixture")
         .map((variant) => variant.id)
         .sort(),
     ).toEqual(["Accent", "Primary"]);
+
+    expect(
+      listVariants(project, "portable-fixture")
+        .map((variant) => variant.id)
+        .sort(),
+    ).toEqual(["Night", "Primary"]);
   });
 
   it("renders story-fixture/Primary to SVG via storybook-csf", async () => {

@@ -6,9 +6,11 @@ import {
 } from "@motif/project";
 import {
   collectPaletteSwatches,
+  composeAppMockupBoard,
   composeBrandThemeBoard,
   composeContactSheetBoard,
   composeIdentityComparisonBoard,
+  composeSafeAreaBoard,
   isBuiltinBoardId,
   renderBoard,
   renderDesign,
@@ -183,6 +185,35 @@ function synthesizeBuiltinSvg(
         };
       });
       return composeIdentityComparisonBoard({ panels });
+    }
+    case "safe-area": {
+      if (!query.design) {
+        throw new Error("safe-area requires ?design=<id>");
+      }
+      const design = requireDesign(project, query.design);
+      const variantId = pickVariantId(design);
+      return composeSafeAreaBoard({
+        title: design.title,
+        designId: design.id,
+        markSvg: renderDesignSvg(design, variantId),
+        ...(design.definition.canvas.background !== undefined &&
+        design.definition.canvas.background !== "transparent"
+          ? { background: design.definition.canvas.background }
+          : {}),
+      });
+    }
+    case "app-mockup": {
+      if (!query.design) {
+        throw new Error("app-mockup requires ?design=<id>");
+      }
+      const design = requireDesign(project, query.design);
+      const variantId = pickVariantId(design);
+      return composeAppMockupBoard({
+        title: design.title,
+        designId: design.id,
+        markSvg: renderDesignSvg(design, variantId),
+        productName: design.title,
+      });
     }
     default: {
       const exhaustive: never = boardId;

@@ -91,10 +91,24 @@ Example:
 ```ts
 export default defineConfig({
   hostIntegration: {
-    viteConfig: "./vite.config.ts",
     mode: "explicit",
+    // Optional path for docs / tooling; Motif does not auto-load host Vite config.
+    viteConfig: "./vite.config.ts",
+    aliases: {
+      "@app": "./src",
+    },
   },
 });
+```
+
+Host Vite opt-in:
+
+```ts
+import { motifHostPlugin } from "@motif/vite-plugin";
+
+export default {
+  plugins: [motifHostPlugin({ root: process.cwd() })],
+};
 ```
 
 This should be advanced and opt-in.
@@ -103,7 +117,7 @@ This should be advanced and opt-in.
 
 Framework-specific rendering belongs in adapters.
 
-Potential packages:
+Packages:
 
 ```text
 @motif/adapter-react
@@ -111,6 +125,9 @@ Potential packages:
 @motif/adapter-svelte
 @motif/adapter-solid
 ```
+
+Authoring helpers: `defineReactDesign`, `defineVueDesign`, `defineSvelteDesign`, `defineSolidDesign`.
+Motif `render()` remains synchronous — prefer SVG strings from Vue/Svelte/Solid designs (or pre-SSR at module load); React SSR via `react-dom/server` is sync.
 
 The built-in gallery remains Preact.
 

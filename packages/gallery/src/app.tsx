@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 
 import { buildSelector, fetchDesigns, parseSelector } from "./api.ts";
-import { ErrorState } from "./components/Layout.tsx";
+import {
+  AppShell,
+  ErrorState,
+  type GalleryNavId,
+} from "./components/AppShell.tsx";
 import {
   installMotifBridge,
   uninstallMotifBridge,
 } from "./motif-bridge.ts";
 import { BoardPage } from "./pages/BoardPage.tsx";
+import { BoardsPage } from "./pages/BoardsPage.tsx";
 import { ComparePage } from "./pages/ComparePage.tsx";
 import { DesignDetailPage } from "./pages/DesignDetailPage.tsx";
 import { DesignGridPage } from "./pages/DesignGridPage.tsx";
@@ -19,6 +24,7 @@ import {
   renderPath,
   useLocation,
   variantPath,
+  type AppRoute,
 } from "./router.ts";
 import {
   DEFAULT_PREVIEW_OPTIONS,
@@ -62,6 +68,26 @@ function toGalleryItems(response: DesignsResponse): GalleryItem[] {
   return items;
 }
 
+function navForRoute(kind: AppRoute["kind"]): GalleryNavId {
+  switch (kind) {
+    case "boards":
+    case "board":
+      return "boards";
+    case "compare":
+      return "compare";
+    case "overview":
+    case "design":
+    case "design-detail":
+    case "render":
+    case "unknown":
+      return "designs";
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
+  }
+}
+
 export function App() {
   const { pathname, search } = useLocation();
   const route = useMemo(() => parseRoute(pathname, search), [pathname, search]);
@@ -73,7 +99,10 @@ export function App() {
   const reloadDesigns = useCallback(async () => {
     try {
       const response = await fetchDesigns();
-      setData(response);
+      setData({
+        ...response,
+        boards: response.boards ?? [],
+      });
       setError(null);
     } catch (loadError: unknown) {
       const message =
@@ -181,38 +210,66 @@ export function App() {
 
   if (error) {
     return (
-      <div class="layout">
+      <div class="loading-shell">
         <ErrorState message={error} />
       </div>
     );
   }
 
   if (!data) {
-    return <div class="layout loading">Loading designs…</div>;
+    return <div class="loading-shell">Loading gallery…</div>;
   }
 
+  const shellProps = {
+    active: navForRoute(route.kind),
+    projectRoot: data.projectRoot,
+    designCount: data.designs.length,
+    boardCount: data.boards.length,
+  };
+
+  let page;
   switch (route.kind) {
     case "overview":
-      return <OverviewPage projectRoot={data.projectRoot} designs={data.designs} />;
+      page = (
+        <OverviewPage
+          projectRoot={data.projectRoot}
+          designs={data.designs}
+          boards={data.boards}
+        />
+      );
+      break;
+    case "boards":
+      page = (
+        <BoardsPage
+          boards={data.boards}
+          {...(data.designs[0]?.id !== undefined
+            ? { defaultDesignId: data.designs[0].id }
+            : {})}
+        />
+      );
+      break;
     case "design": {
       const design = data.designs.find((entry) => entry.id === route.designId);
       if (!design) {
-        return <ErrorState message={`Design not found: ${route.designId}`} />;
+        page = <ErrorState message={`Design not found: ${route.designId}`} />;
+        break;
       }
-      return (
+      page = (
         <DesignGridPage
           design={design}
           preview={preview}
           onPreviewChange={setPreview}
         />
       );
+      break;
     }
     case "design-detail": {
       const design = data.designs.find((entry) => entry.id === route.designId);
       if (!design) {
-        return <ErrorState message={`Design not found: ${route.designId}`} />;
+        page = <ErrorState message={`Design not found: ${route.designId}`} />;
+        break;
       }
-      return (
+      page = (
         <DesignDetailPage
           design={design}
           variantId={route.variantId}
@@ -220,11 +277,13 @@ export function App() {
           onPreviewChange={setPreview}
         />
       );
+      break;
     }
     case "render": {
       const design = data.designs.find((entry) => entry.id === route.designId);
       if (!design) {
-        return <ErrorState message={`Design not found: ${route.designId}`} />;
+        page = <ErrorState message={`Design not found: ${route.designId}`} />;
+        break;
       }
       return (
         <RenderSurfacePage
@@ -235,7 +294,7 @@ export function App() {
       );
     }
     case "compare":
-      return (
+      page = (
         <ComparePage
           left={route.left}
           right={route.right}
@@ -243,11 +302,21 @@ export function App() {
           preview={preview}
         />
       );
+      break;
     case "board":
-      return <BoardPage boardId={route.boardId} search={route.search} />;
-    default:
-      return <ErrorState message={`Unknown route: ${pathname}`} />;
+      page = <BoardPage boardId={route.boardId} search={route.search} />;
+      break;
+    case "unknown":
+      page = <ErrorState message={`Unknown route: ${pathname}`} />;
+      break;
+    default: {
+      const _exhaustive: never = route;
+      page = <ErrorState message={`Unhandled route: ${JSON.stringify(_exhaustive)}`} />;
+      break;
+    }
   }
+
+  return <AppShell {...shellProps}>{page}</AppShell>;
 }
 
 export function motifRenderUrl(designId: string, variantId: string): string {

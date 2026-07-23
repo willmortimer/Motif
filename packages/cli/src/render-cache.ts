@@ -74,7 +74,7 @@ export function makeVariantRenderCacheKey(
     seed?: number;
     time?: number;
     frame?: number;
-    format: RenderFormat;
+    format: string;
   },
 ): string {
   return makeRenderCacheKey({
@@ -95,13 +95,16 @@ export function makeLoadedVariantCacheKey(
   design: LoadedDesign,
   variant: LoadedVariant,
   format: RenderFormat,
+  options: { optimize?: boolean } = {},
 ): string {
+  const cacheFormat =
+    options.optimize === true ? `${format}+optimize` : format;
   return makeVariantRenderCacheKey(ctx, design, {
     ...(variant.args !== undefined ? { args: variant.args } : {}),
     ...(variant.seed !== undefined ? { seed: variant.seed } : {}),
     ...(variant.time !== undefined ? { time: variant.time } : {}),
     ...(variant.frame !== undefined ? { frame: variant.frame } : {}),
-    format,
+    format: cacheFormat,
   });
 }
 

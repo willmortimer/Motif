@@ -39,11 +39,11 @@ Core:
 - SVG
 - PNG
 - WebP
+- JPEG
+- AVIF
 
 Planned:
 
-- AVIF
-- JPEG
 - ICO
 - ICNS
 - PDF
@@ -347,10 +347,17 @@ Custom Rust, C++, or other renderers compiled to WASM.
 - `@motif/adapter-p5` — adapter id `p5`
 - `@motif/adapter-three` — adapter ids `three-svg` / `three-webgl`
 - `@motif/adapter-storybook`
+- `@motif/adapter-react` — adapter id `react`
+- `@motif/adapter-vue` — adapter id `vue`
+- `@motif/adapter-svelte` — adapter id `svelte`
+- `@motif/adapter-solid` — adapter id `solid`
 
 Working v0 vector fixtures: `examples/adapters-vector/` (`paper-mark/Default`,
 `svgjs-mark/Default`, `satori-card/Default`). Designs return SVG strings;
 packages supply Paper.js / SVG.js / Satori helpers.
+
+Framework fixtures: `examples/adapters-framework/` (`react-mark`, `vue-mark`,
+`svelte-mark`, `solid-mark`) plus `motifHostPlugin` / `hostIntegration` aliases.
 
 ### Tier 3: third party
 

@@ -74,10 +74,20 @@ export function motifPlugin(options: MotifPluginOptions = {}): Plugin {
         projectRoot = config.envDir;
       }
     },
-    config() {
+    async config() {
+      let aliases: Record<string, string> = {};
+      try {
+        const project = await getProject();
+        aliases = { ...(project.config.hostIntegration?.aliases ?? {}) };
+      } catch {
+        aliases = {};
+      }
       return {
         root: resolveGalleryRoot(),
         envDir: projectRoot,
+        ...(Object.keys(aliases).length > 0
+          ? { resolve: { alias: aliases } }
+          : {}),
       };
     },
   };

@@ -184,10 +184,20 @@ motif/
 │   ├── adapter-satori/
 │   ├── adapter-p5/
 │   ├── adapter-three/
-│   └── adapter-storybook/
+│   ├── adapter-storybook/
+│   ├── adapter-react/
+│   ├── adapter-vue/
+│   ├── adapter-svelte/
+│   ├── adapter-solid/
+│   ├── mcp/
+│   └── editor-bundle/
 ├── examples/
 │   ├── brand-identity/
 │   ├── raw-svg/
+│   ├── adapters-vector/
+│   ├── adapters-generative/
+│   ├── adapters-storybook/
+│   ├── adapters-framework/
 │   ├── p5-generative/
 │   ├── paper-geometry/
 │   ├── three-effects/

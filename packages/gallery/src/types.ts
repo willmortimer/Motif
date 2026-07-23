@@ -13,6 +13,7 @@ export interface GalleryDesign {
   id: string;
   title: string;
   sourcePath: string;
+  adapter?: string;
   variants: GalleryVariant[];
   canvas: {
     width: number;
@@ -21,9 +22,17 @@ export interface GalleryDesign {
   };
 }
 
+export interface GalleryBoard {
+  id: string;
+  title: string;
+  kind: "builtin" | "project";
+  sourcePath?: string;
+}
+
 export interface DesignsResponse {
   projectRoot: string;
   designs: GalleryDesign[];
+  boards: GalleryBoard[];
 }
 
 export type BackgroundMode = "transparent" | "light" | "dark" | "custom";

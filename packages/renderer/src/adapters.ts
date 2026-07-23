@@ -14,7 +14,11 @@ export type OptionalSvgAdapterId =
   | "svgjs"
   | "satori"
   | "three-svg"
-  | "storybook-csf";
+  | "storybook-csf"
+  | "react"
+  | "vue"
+  | "svelte"
+  | "solid";
 
 /** Raster / generative adapters (routing only in core; engines are optional). */
 export type RasterAdapterId = "canvas-2d" | "p5" | "three-webgl";
@@ -186,6 +190,15 @@ function registerBuiltinAdapters(): void {
     });
   }
 
+  // Framework SSR bridges — packages serialize components to SVG strings.
+  for (const id of ["react", "vue", "svelte", "solid"] as const) {
+    defineAdapter(id, {
+      outputKind: "vector",
+      isSvg: true,
+      adapt: svgStringAdapter(id),
+    });
+  }
+
   // CSF-simple Storybook bridge (@motif/adapter-storybook authoring helpers).
   defineAdapter("storybook-csf", {
     outputKind: "vector",
@@ -199,6 +212,10 @@ function registerBuiltinAdapters(): void {
     ["adapter-svgjs", "svgjs"],
     ["adapter-satori", "satori"],
     ["adapter-storybook", "storybook-csf"],
+    ["adapter-react", "react"],
+    ["adapter-vue", "vue"],
+    ["adapter-svelte", "svelte"],
+    ["adapter-solid", "solid"],
   ] as const) {
     const entry = adapterRegistry.get(canonical);
     if (entry) {
@@ -269,6 +286,14 @@ export function resolveAdapterId(adapter: AdapterReference): AdapterId {
       return "satori";
     case "adapter-storybook":
       return "storybook-csf";
+    case "adapter-react":
+      return "react";
+    case "adapter-vue":
+      return "vue";
+    case "adapter-svelte":
+      return "svelte";
+    case "adapter-solid":
+      return "solid";
     default:
       return id;
   }

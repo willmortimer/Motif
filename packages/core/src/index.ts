@@ -16,6 +16,7 @@ export type {
   MotifExportRecipe,
   MotifFontConfig,
   MotifGalleryConfig,
+  MotifHostIntegrationConfig,
   MotifPolicyConfig,
   MotifRenderingConfig,
   NetworkPolicy,

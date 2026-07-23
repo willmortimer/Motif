@@ -4,8 +4,17 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { fetchDesignsForRoot } from "./api.ts";
+import { motifHostPlugin } from "./host-plugin.ts";
 import { createMotifApiMiddleware } from "./middleware.ts";
 import { createGalleryServer } from "./server.ts";
+
+describe("motifHostPlugin", () => {
+  it("exposes a Vite plugin named motif-host", () => {
+    const plugin = motifHostPlugin({ root: fixtureRoot });
+    expect(plugin.name).toBe("motif-host");
+    expect(typeof plugin.configureServer).toBe("function");
+  });
+});
 
 const fixtureRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

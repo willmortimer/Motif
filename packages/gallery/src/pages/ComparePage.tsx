@@ -43,7 +43,11 @@ function resolveVariant(
 export function ComparePage({ left, right, data, preview }: ComparePageProps) {
   if (!left || !right) {
     return (
-      <Layout title="Compare" subtitle="Side-by-side variant review">
+      <Layout
+        title="Compare"
+        subtitle="Side-by-side variant review"
+        breadcrumbs={[{ label: "Compare" }]}
+      >
         <EmptyState message="Add ?left=design/variant&right=design/variant to compare two renders." />
       </Layout>
     );

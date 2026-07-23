@@ -10,7 +10,7 @@ import {
 } from "@motif/core";
 import { getDesign } from "@motif/project";
 import {
-  encodePngToWebp,
+  encodePngToFormat,
   rasterizeSvgToPng,
   renderDesign,
   type RenderDesignResult,
@@ -321,27 +321,36 @@ export async function runMatrix(
           continue;
         }
 
-        const webp = await encodePngToWebp(pngRaster.data);
-        await writeArtifact(absolutePath, webp.data);
-        const contentHash = artifactHash(webp.data);
-        await cacheCtx.cache.set(cacheKey, webp.data, {
-          format,
-          width: webp.width,
-          height: webp.height,
-          designId: design.id,
-          variantId: cell.id,
-        });
-        const artifact: MatrixArtifactResult = {
-          format,
-          path: relativeOutputPath(project.root, absolutePath),
-          absolutePath,
-          width: webp.width,
-          height: webp.height,
-          hash: contentHash,
-          sha256: contentHash,
-        };
-        artifacts.push(artifact);
-        allArtifacts.push(artifact);
+        if (format === "webp" || format === "jpeg" || format === "avif") {
+          const encoded = await encodePngToFormat(pngRaster.data, format);
+          await writeArtifact(absolutePath, encoded.data);
+          const contentHash = artifactHash(encoded.data);
+          await cacheCtx.cache.set(cacheKey, encoded.data, {
+            format,
+            width: encoded.width,
+            height: encoded.height,
+            designId: design.id,
+            variantId: cell.id,
+          });
+          const artifact: MatrixArtifactResult = {
+            format,
+            path: relativeOutputPath(project.root, absolutePath),
+            absolutePath,
+            width: encoded.width,
+            height: encoded.height,
+            hash: contentHash,
+            sha256: contentHash,
+          };
+          artifacts.push(artifact);
+          allArtifacts.push(artifact);
+          continue;
+        }
+
+        const _exhaustive: never = format;
+        throw new CliError(
+          `Unsupported format: ${_exhaustive}`,
+          ExitCode.Usage,
+        );
       } catch (error) {
         if (error instanceof CliError) {
           throw error;

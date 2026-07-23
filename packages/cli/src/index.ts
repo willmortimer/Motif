@@ -1,14 +1,18 @@
+import { runBaseline } from "./commands/baseline.ts";
 import { runBoard } from "./commands/board.ts";
 import { runCapture } from "./commands/capture.ts";
+import { runCi } from "./commands/ci.ts";
 import { runClean } from "./commands/clean.ts";
 import { runDev } from "./commands/dev.ts";
 import { runDiff } from "./commands/diff.ts";
 import { runDoctor } from "./commands/doctor.ts";
 import { runExport } from "./commands/export.ts";
+import { runGraph } from "./commands/graph.ts";
 import { runInit } from "./commands/init.ts";
 import { runInspect } from "./commands/inspect.ts";
 import { runList } from "./commands/list.ts";
 import { runMatrix } from "./commands/matrix.ts";
+import { runMcp } from "./commands/mcp.ts";
 import { runRender } from "./commands/render.ts";
 import { runValidate } from "./commands/validate.ts";
 import { ExitCode } from "./exit-codes.ts";
@@ -17,25 +21,36 @@ import { emitError } from "./protocol.ts";
 
 export { ExitCode } from "./exit-codes.ts";
 export { parseArgv } from "./parse-argv.ts";
+export { runBaseline } from "./commands/baseline.ts";
 export { runBoard } from "./commands/board.ts";
 export { runCapture } from "./commands/capture.ts";
+export { runCi } from "./commands/ci.ts";
 export { runClean } from "./commands/clean.ts";
 export { runDev } from "./commands/dev.ts";
 export { runDiff } from "./commands/diff.ts";
 export { runDoctor } from "./commands/doctor.ts";
 export { runExport } from "./commands/export.ts";
+export { runGraph } from "./commands/graph.ts";
 export { runInit } from "./commands/init.ts";
 export { runInspect } from "./commands/inspect.ts";
 export { runList } from "./commands/list.ts";
 export { runMatrix } from "./commands/matrix.ts";
+export { runMcp } from "./commands/mcp.ts";
 export { runRender } from "./commands/render.ts";
 export { runValidate } from "./commands/validate.ts";
+export {
+  createMotifMcpServer,
+  startMotifMcpServer,
+} from "./mcp-server.ts";
+export type { BaselineResult } from "./commands/baseline.ts";
 export type { BoardResult } from "./commands/board.ts";
 export type { CaptureResult } from "./commands/capture.ts";
+export type { CiBundleResult } from "./commands/ci.ts";
 export type { CleanResult } from "./commands/clean.ts";
 export type { DiffResult } from "./commands/diff.ts";
 export type { DoctorResult } from "./commands/doctor.ts";
 export type { ExportResult } from "./commands/export.ts";
+export type { GraphResult } from "./commands/graph.ts";
 export type { InitResult } from "./commands/init.ts";
 export type { InspectResult } from "./commands/inspect.ts";
 export type { ListResult } from "./commands/list.ts";
@@ -93,6 +108,19 @@ export async function runCli(argv: string[]): Promise<number> {
         return ExitCode.Ok;
       case "clean":
         await runClean(parsed.flags);
+        return ExitCode.Ok;
+      case "graph":
+        await runGraph(parsed.flags);
+        return ExitCode.Ok;
+      case "baseline":
+        await runBaseline(parsed.flags);
+        return ExitCode.Ok;
+      case "ci": {
+        const result = await runCi(parsed.flags);
+        return result.ok ? ExitCode.Ok : ExitCode.Validation;
+      }
+      case "mcp":
+        await runMcp(parsed.flags);
         return ExitCode.Ok;
       default: {
         const exhaustive: never = parsed;

@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { hashContent } from "@motif/core";
 import {
-  encodePngToWebp,
+  encodePngToFormat,
+  optimizeSvg,
   rasterizeSvgToPng,
   renderDesign,
   type RenderDesignResult,
@@ -39,6 +40,9 @@ export interface RenderResult {
   designId: string;
   variantId?: string;
   cache: RenderCacheStatus;
+  seed?: number;
+  time?: number;
+  frame?: number;
   artifacts: RenderArtifactResult[];
 }
 
@@ -124,6 +128,7 @@ export async function runRender(
       design,
       variant,
       format,
+      { optimize: flags.optimize },
     );
 
     try {
@@ -146,73 +151,89 @@ export async function runRender(
 
       cacheStatus = "miss";
       const current = ensureRendered();
-      const svg = requireRenderedSvg(current, { designId, variantId });
+      const rawSvg = requireRenderedSvg(current, { designId, variantId });
+      const svg = flags.optimize
+        ? optimizeSvg(rawSvg, { mode: "production" })
+        : rawSvg;
 
-      if (format === "svg") {
-        await writeArtifact(absolutePath, svg);
-        const contentHash = artifactHash(svg);
-        await cacheCtx.cache.set(cacheKey, svg, {
-          format,
-          width: current.artifact.width,
-          height: current.artifact.height,
-          designId,
-          variantId,
-        });
-        artifacts.push({
-          format,
-          path: relativeOutputPath(project.root, absolutePath),
-          absolutePath,
-          width: current.artifact.width,
-          height: current.artifact.height,
-          hash: contentHash,
-          sha256: contentHash,
-        });
-        continue;
+      switch (format) {
+        case "svg": {
+          await writeArtifact(absolutePath, svg);
+          const contentHash = artifactHash(svg);
+          await cacheCtx.cache.set(cacheKey, svg, {
+            format,
+            width: current.artifact.width,
+            height: current.artifact.height,
+            designId,
+            variantId,
+          });
+          artifacts.push({
+            format,
+            path: relativeOutputPath(project.root, absolutePath),
+            absolutePath,
+            width: current.artifact.width,
+            height: current.artifact.height,
+            hash: contentHash,
+            sha256: contentHash,
+          });
+          break;
+        }
+        case "png":
+        case "webp":
+        case "jpeg":
+        case "avif": {
+          pngRaster ??= rasterizeSvgToPng(svg, { pixelRatio });
+          if (format === "png") {
+            await writeArtifact(absolutePath, pngRaster.data);
+            const contentHash = artifactHash(pngRaster.data);
+            await cacheCtx.cache.set(cacheKey, pngRaster.data, {
+              format,
+              width: pngRaster.width,
+              height: pngRaster.height,
+              designId,
+              variantId,
+            });
+            artifacts.push({
+              format,
+              path: relativeOutputPath(project.root, absolutePath),
+              absolutePath,
+              width: pngRaster.width,
+              height: pngRaster.height,
+              hash: contentHash,
+              sha256: contentHash,
+            });
+            break;
+          }
+
+          const encoded = await encodePngToFormat(pngRaster.data, format);
+          await writeArtifact(absolutePath, encoded.data);
+          const contentHash = artifactHash(encoded.data);
+          await cacheCtx.cache.set(cacheKey, encoded.data, {
+            format,
+            width: encoded.width,
+            height: encoded.height,
+            designId,
+            variantId,
+          });
+          artifacts.push({
+            format,
+            path: relativeOutputPath(project.root, absolutePath),
+            absolutePath,
+            width: encoded.width,
+            height: encoded.height,
+            hash: contentHash,
+            sha256: contentHash,
+          });
+          break;
+        }
+        default: {
+          const _exhaustive: never = format;
+          throw new CliError(
+            `Unsupported format: ${_exhaustive}`,
+            ExitCode.Usage,
+          );
+        }
       }
-
-      pngRaster ??= rasterizeSvgToPng(svg, { pixelRatio });
-
-      if (format === "png") {
-        await writeArtifact(absolutePath, pngRaster.data);
-        const contentHash = artifactHash(pngRaster.data);
-        await cacheCtx.cache.set(cacheKey, pngRaster.data, {
-          format,
-          width: pngRaster.width,
-          height: pngRaster.height,
-          designId,
-          variantId,
-        });
-        artifacts.push({
-          format,
-          path: relativeOutputPath(project.root, absolutePath),
-          absolutePath,
-          width: pngRaster.width,
-          height: pngRaster.height,
-          hash: contentHash,
-          sha256: contentHash,
-        });
-        continue;
-      }
-
-      const webp = await encodePngToWebp(pngRaster.data);
-      await writeArtifact(absolutePath, webp.data);
-      const contentHash = artifactHash(webp.data);
-      await cacheCtx.cache.set(cacheKey, webp.data, {
-        format,
-        width: webp.width,
-        height: webp.height,
-        designId,
-        variantId,
-      });
-      artifacts.push({
-        format,
-        path: relativeOutputPath(project.root, absolutePath),
-        absolutePath,
-        width: webp.width,
-        height: webp.height,
-        hash: contentHash,
-        sha256: contentHash,
-      });
     } catch (error) {
       if (error instanceof CliError) {
         throw error;
@@ -232,6 +253,9 @@ export async function runRender(
     variantId,
     cache: cacheStatus,
     artifacts,
+    ...(variant.seed !== undefined ? { seed: variant.seed } : {}),
+    ...(variant.time !== undefined ? { time: variant.time } : {}),
+    ...(variant.frame !== undefined ? { frame: variant.frame } : {}),
   };
 
   if (emit) {

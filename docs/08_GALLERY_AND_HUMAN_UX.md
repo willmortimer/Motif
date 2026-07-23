@@ -10,6 +10,7 @@ It should feel like a focused design tool, not a generic component explorer or d
 
 ```text
 /
+/boards
 /design/<design-id>
 /design/<design-id>/<variant-id>
 /board/<board-id>
@@ -19,7 +20,7 @@ It should feel like a focused design tool, not a generic component explorer or d
 /settings
 ```
 
-The `/render` route is minimal and stable for screenshot automation.
+The gallery chrome uses a persistent left navigation rail (Designs, Boards, Compare). The `/render` route is minimal and stable for screenshot automation (no chrome).
 
 ## Capture automation API
 

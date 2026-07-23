@@ -187,6 +187,8 @@ export interface BoardDefinition {
   title: string;
   description?: string;
   tags?: string[];
+  /** Design ids this board depends on (machine-readable board graph). */
+  dependencies?: readonly string[];
   adapter: AdapterReference;
   canvas: DesignCanvas;
   render(context: BoardContext): unknown | Promise<unknown>;
@@ -265,6 +267,15 @@ export interface MotifExportRecipe {
   [key: string]: unknown;
 }
 
+export interface MotifHostIntegrationConfig {
+  /** Opt-in host Vite bridging (never loads host config by default). */
+  mode?: "explicit";
+  /** Path to host vite.config relative to project root. */
+  viteConfig?: string;
+  /** Extra resolve aliases merged into the Motif gallery Vite server. */
+  aliases?: Record<string, string>;
+}
+
 export interface MotifConfig {
   designs?: string[];
   boards?: string[];
@@ -277,6 +288,7 @@ export interface MotifConfig {
   cache?: MotifCacheConfig;
   policies?: Record<string, MotifPolicyConfig>;
   exports?: Record<string, MotifExportRecipe>;
+  hostIntegration?: MotifHostIntegrationConfig;
 }
 
 /**

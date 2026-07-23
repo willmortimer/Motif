@@ -41,8 +41,17 @@ motif board <board>
 ```bash
 motif inspect <selector>
 motif diff <left> <right>
+motif diff <selector> --against-baseline
 motif validate <selector>
 motif graph
+motif baseline update|status
+motif ci
+```
+
+### Agents
+
+```bash
+motif mcp
 ```
 
 ### Export
@@ -387,16 +396,14 @@ Recommended loop:
 
 ## MCP
 
-A future MCP server should wrap the same service layer.
+`@motif/mcp` and `motif mcp` wrap the same CLI service layer over stdio (no separate render logic).
 
-Potential tools:
+Tools:
 
 ```text
 list_designs
 get_design_schema
-list_variants
 render_design
-capture_design
 render_board
 inspect_artifact
 compare_artifacts
@@ -404,7 +411,7 @@ validate_artifact
 export_recipe
 ```
 
-The MCP server must not implement separate render logic.
+Cursor / VS Code / GitHub templates: [`packages/editor-bundle`](../packages/editor-bundle/README.md).
 
 ## CI mode
 
@@ -412,9 +419,18 @@ CI should support:
 
 ```bash
 motif validate --all
+motif baseline update
+motif diff <selector> --against-baseline --json
+motif ci --json
 motif export brand
-motif diff --against-baseline
 ```
+
+`motif ci` writes a PR artifact bundle under `.motif/ci/<stamp>/`:
+
+- `summary.json` — validation + annotations + board graph
+- `graph.json` — machine-readable board dependency graph
+- `annotations.json` — candidate notices + validation failures
+- board SVG exports when available
 
 Potential CI artifacts:
 
@@ -424,6 +440,8 @@ Potential CI artifacts:
 - Diff images
 - Export bundle
 - Provenance manifest
+- Baseline diffs
+- Annotation payload for PR bots
 
 ## Completion and discoverability
 

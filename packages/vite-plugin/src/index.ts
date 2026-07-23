@@ -18,6 +18,10 @@ export {
   resolveGalleryRoot,
   type MotifPluginOptions,
 } from "./plugin.ts";
+export {
+  motifHostPlugin,
+  type MotifHostPluginOptions,
+} from "./host-plugin.ts";
 export type {
   DesignsApiResponse,
   GalleryDesignSummary,

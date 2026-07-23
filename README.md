@@ -13,14 +13,40 @@ v0.1 installable sprint checklist: [docs/18_V0_1_SPRINT.md](docs/18_V0_1_SPRINT.
 
 ```bash
 mise install
-pnpm install
-pnpm test
+mise run install   # or: pnpm install
+mise run check     # typecheck + test
 ```
 
-Run the CLI from the repo root:
+Day-to-day tasks live in `mise.toml` (`mise tasks` to list):
+
+```bash
+mise run test                    # all workspace tests
+mise run typecheck
+mise run test:cli                # package shortcut
+mise run test:pkg -- @motif/core
+mise run smoke                   # pack + outside-workspace install smoke
+mise run motif -- list --json --root examples/brand-identity
+mise run list                    # brand-identity list --json
+mise run render -- tilde-home-signal/mint
+```
+
+View examples in the Motif gallery:
+
+```bash
+mise run examples                     # list runnable example roots + ports
+mise run dev --open brand-identity    # gallery + browser (:4173)
+mise run dev:vector --open            # adapters-vector on :4174
+mise run dev:generative               # adapters-generative on :4175
+mise run view adapters-storybook
+mise run view adapters-framework
+```
+
+
+Run the CLI from the repo root (same as `mise run motif -- …`):
 
 ```bash
 pnpm motif list --json --root examples/brand-identity
+pnpm motif dev --root examples/brand-identity --port 4173
 ```
 
 ## Install locally (no npm publish)

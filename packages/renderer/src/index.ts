@@ -35,15 +35,18 @@ export {
 export {
   BUILTIN_BOARD_IDS,
   collectPaletteSwatches,
+  composeAppMockupBoard,
   composeBrandThemeBoard,
   composeContactSheetBoard,
   composeIdentityComparisonBoard,
+  composeSafeAreaBoard,
   escapeXml,
   isBuiltinBoardId,
   markGroup,
   readSvgSize,
   svgDocument,
   svgInnerContent,
+  type AppMockupBoardInput,
   type BrandThemeBoardInput,
   type BrandThemeSwatch,
   type BuiltinBoardId,
@@ -51,9 +54,13 @@ export {
   type ContactSheetCell,
   type IdentityComparisonBoardInput,
   type IdentityComparisonPanel,
+  type SafeAreaBoardInput,
 } from "./boards/index.ts";
 export { normalizeSvg, type NormalizeSvgResult } from "./normalize.ts";
 export {
+  encodePngToAvif,
+  encodePngToFormat,
+  encodePngToJpeg,
   encodePngToWebp,
   rasterizeSvgToPng,
   rasterizeSvgToWebp,
@@ -61,6 +68,42 @@ export {
   type RasterizeSvgOptions,
   type RasterizedImage,
 } from "./rasterize.ts";
+export {
+  inspectSvg,
+  type SvgElementCounts,
+  type SvgInspection,
+} from "./inspect-svg.ts";
+export {
+  inspectRaster,
+  type RasterInspection,
+} from "./inspect-raster.ts";
+export {
+  optimizeSvg,
+  type OptimizeSvgOptions,
+  type SvgExportMode,
+} from "./optimize-svg.ts";
+export { encodeIco, type IcoPngEntry } from "./ico.ts";
+export {
+  encodeIcns,
+  expectedIcnsPixelSize,
+  icnsTypeForSize,
+  type IcnsIconType,
+  type IcnsPngEntry,
+} from "./icns.ts";
+export {
+  buildProvenance,
+  fileHash,
+  provenanceFile,
+  type ExportFile,
+  type ProvenanceArtifact,
+  type ProvenanceManifest,
+  type RecipeBundle,
+} from "./provenance.ts";
+export {
+  rasterizeMarkPng,
+  resizePng,
+  sizedMarkSvg,
+} from "./sized-mark.ts";
 export {
   diffNormalizedBounds,
   diffPngImages,
@@ -79,8 +122,16 @@ export {
   type RenderBoardResult,
 } from "./render-board.ts";
 export {
+  buildRecipeBundle,
+  exportAndroidIconBundle,
   exportAppIcon,
+  exportAppIconBundle,
+  exportFaviconBundle,
+  exportIosAppIconBundle,
+  exportMacosIconBundle,
   exportMark,
+  exportMarkBundle,
+  exportSocialCardBundle,
   EXPORT_RECIPES,
   isExportRecipe,
   type ExportAppIconOptions,
@@ -88,6 +139,7 @@ export {
   type ExportMarkOptions,
   type ExportMarkResult,
   type ExportRecipe,
+  type RecipeExportOptions,
 } from "./export.ts";
 export {
   renderDesign,

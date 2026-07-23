@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "motif": {
+      "command": "pnpm",
+      "args": ["exec", "motif", "mcp", "--root", "."],
+      "env": {
+        "MOTIF_ROOT": "."
+      }
+    }
+  }
+}

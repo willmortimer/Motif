@@ -1,0 +1,33 @@
+# Motif CI — validate, baseline diff, PR artifact bundle
+name: Motif CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  motif:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install
+      - name: Doctor
+        run: pnpm motif doctor --json
+      - name: Validate + CI bundle
+        run: pnpm motif ci --json
+      - name: Baseline status
+        run: pnpm motif baseline status --json
+        continue-on-error: true
+      - name: Upload Motif CI artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motif-ci
+          path: .motif/ci/
+          if-no-files-found: ignore

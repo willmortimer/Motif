@@ -4,3 +4,462 @@ pnpm = "11.13.0"
 
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
+
+# Day-to-day monorepo tasks. List with `mise tasks`, run with `mise run <task>`.
+# Motif CLI args: `mise run motif -- <args…>` (everything after `--` is forwarded).
+
+[tasks.default]
+description = "List available mise tasks"
+run = "mise tasks ls"
+
+# ---------------------------------------------------------------------------
+# Workspace lifecycle
+# ---------------------------------------------------------------------------
+
+[tasks.install]
+description = "Install workspace dependencies (pnpm install)"
+alias = "i"
+run = "pnpm install"
+
+[tasks.test]
+description = "Run all package/example tests"
+alias = "t"
+run = "pnpm test"
+
+[tasks.typecheck]
+description = "Typecheck all packages/examples"
+alias = "tc"
+run = "pnpm typecheck"
+
+[tasks.check]
+description = "Typecheck + test (local CI gate)"
+alias = ["c", "ci"]
+depends = ["typecheck", "test"]
+
+[tasks.smoke]
+description = "Pack motif + deps to tarballs and smoke-install outside the workspace"
+alias = "smoke:pack"
+run = "pnpm smoke:pack"
+
+[tasks.verify]
+description = "Full local verify: typecheck + test + pack smoke"
+depends = ["typecheck", "test", "smoke"]
+
+# ---------------------------------------------------------------------------
+# Package-scoped test / typecheck
+# ---------------------------------------------------------------------------
+
+[tasks."test:pkg"]
+description = "Test one workspace package (pnpm --filter)"
+alias = "tp"
+usage = '''
+arg "<pkg>" {
+  help "pnpm filter (e.g. @motif/core, @motif/cli, motif)"
+}
+arg "[vitest_args]" var=#true help="Extra args forwarded to vitest"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+if [ -n "${usage_vitest_args:-}" ]; then
+  eval "extra=($usage_vitest_args)"
+  pnpm --filter "${usage_pkg:?}" test -- "${extra[@]}"
+else
+  pnpm --filter "${usage_pkg:?}" test
+fi
+'''
+
+[tasks."typecheck:pkg"]
+description = "Typecheck one workspace package (pnpm --filter)"
+alias = "tcp"
+usage = '''
+arg "<pkg>" {
+  help "pnpm filter (e.g. @motif/core, @motif/cli, motif)"
+}
+'''
+run = 'pnpm --filter "${usage_pkg:?}" typecheck'
+
+# Common package shortcuts (mirror root package.json scripts)
+
+[tasks."test:core"]
+description = "Test @motif/core"
+run = "pnpm test:core"
+
+[tasks."typecheck:core"]
+description = "Typecheck @motif/core"
+run = "pnpm typecheck:core"
+
+[tasks."test:cli"]
+description = "Test @motif/cli"
+run = "pnpm test:cli"
+
+[tasks."typecheck:cli"]
+description = "Typecheck @motif/cli"
+run = "pnpm typecheck:cli"
+
+[tasks."test:renderer"]
+description = "Test @motif/renderer"
+run = "pnpm test:renderer"
+
+[tasks."typecheck:renderer"]
+description = "Typecheck @motif/renderer"
+run = "pnpm typecheck:renderer"
+
+[tasks."test:cache"]
+description = "Test @motif/cache"
+run = "pnpm test:cache"
+
+[tasks."typecheck:cache"]
+description = "Typecheck @motif/cache"
+run = "pnpm typecheck:cache"
+
+[tasks."test:adapter-svg"]
+description = "Test @motif/adapter-svg"
+run = "pnpm test:adapter-svg"
+
+[tasks."typecheck:adapter-svg"]
+description = "Typecheck @motif/adapter-svg"
+run = "pnpm typecheck:adapter-svg"
+
+[tasks."test:adapter-paper"]
+description = "Test @motif/adapter-paper"
+run = "pnpm test:adapter-paper"
+
+[tasks."typecheck:adapter-paper"]
+description = "Typecheck @motif/adapter-paper"
+run = "pnpm typecheck:adapter-paper"
+
+[tasks."test:adapter-svgjs"]
+description = "Test @motif/adapter-svgjs"
+run = "pnpm test:adapter-svgjs"
+
+[tasks."typecheck:adapter-svgjs"]
+description = "Typecheck @motif/adapter-svgjs"
+run = "pnpm typecheck:adapter-svgjs"
+
+[tasks."test:adapter-satori"]
+description = "Test @motif/adapter-satori"
+run = "pnpm test:adapter-satori"
+
+[tasks."typecheck:adapter-satori"]
+description = "Typecheck @motif/adapter-satori"
+run = "pnpm typecheck:adapter-satori"
+
+[tasks."test:adapter-storybook"]
+description = "Test @motif/adapter-storybook"
+run = "pnpm test:adapter-storybook"
+
+[tasks."typecheck:adapter-storybook"]
+description = "Typecheck @motif/adapter-storybook"
+run = "pnpm typecheck:adapter-storybook"
+
+[tasks."test:adapter-p5"]
+description = "Test @motif/adapter-p5"
+run = "pnpm test:adapter-p5"
+
+[tasks."typecheck:adapter-p5"]
+description = "Typecheck @motif/adapter-p5"
+run = "pnpm typecheck:adapter-p5"
+
+[tasks."test:adapter-canvas"]
+description = "Test @motif/adapter-canvas"
+run = "pnpm test:adapter-canvas"
+
+[tasks."typecheck:adapter-canvas"]
+description = "Typecheck @motif/adapter-canvas"
+run = "pnpm typecheck:adapter-canvas"
+
+[tasks."test:adapter-three"]
+description = "Test @motif/adapter-three"
+run = "pnpm test:adapter-three"
+
+[tasks."typecheck:adapter-three"]
+description = "Typecheck @motif/adapter-three"
+run = "pnpm typecheck:adapter-three"
+
+[tasks."test:adapters-vector"]
+description = "Test examples/adapters-vector"
+run = "pnpm test:adapters-vector"
+
+[tasks."test:adapters-generative"]
+description = "Test examples/adapters-generative"
+run = "pnpm test:adapters-generative"
+
+# ---------------------------------------------------------------------------
+# Motif CLI
+# ---------------------------------------------------------------------------
+
+[tasks.motif]
+description = "Run Motif CLI — mise run motif -- <args…>"
+alias = "m"
+run = "pnpm motif"
+
+[tasks.list]
+description = "motif list --json (default root: examples/brand-identity)"
+usage = '''
+flag "--root <root>" help="Project root" default="examples/brand-identity"
+arg "[extra]" var=#true help="Extra motif list args"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+eval "extra=(${usage_extra:-})"
+pnpm motif list --json --root "${usage_root?}" "${extra[@]}"
+'''
+
+[tasks.doctor]
+description = "motif doctor --json (default root: examples/brand-identity)"
+usage = '''
+flag "--root <root>" help="Project root" default="examples/brand-identity"
+arg "[extra]" var=#true help="Extra motif doctor args"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+eval "extra=(${usage_extra:-})"
+pnpm motif doctor --json --root "${usage_root?}" "${extra[@]}"
+'''
+
+[tasks.render]
+description = "motif render --json (default root: examples/brand-identity)"
+usage = '''
+arg "<selector>" help="Design selector (e.g. tilde-home-signal/mint)"
+flag "--root <root>" help="Project root" default="examples/brand-identity"
+flag "--format <format>" help="Output formats" default="svg"
+arg "[extra]" var=#true help="Extra motif render args"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+eval "extra=(${usage_extra:-})"
+pnpm motif render "${usage_selector:?}" --format "${usage_format?}" --json --root "${usage_root?}" "${extra[@]}"
+'''
+
+[tasks.examples]
+description = "List runnable Motif examples (gallery roots)"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' \
+  'brand-identity          :4173  marks / brand boards' \
+  'adapters-vector         :4174  paper / svgjs / satori' \
+  'adapters-generative     :4175  p5 / canvas / three' \
+  'adapters-storybook      :4176  storybook-csf adapter' \
+  'adapters-framework      :4182  react / vue / svelte / solid' \
+  '' \
+  'Open gallery:  mise run dev brand-identity' \
+  'With browser:  mise run dev --open brand-identity' \
+  'Shortcut:      mise run dev:brand --open'
+'''
+
+[tasks.dev]
+description = "Open Motif gallery for an example (or any --root)"
+alias = ["view", "gallery"]
+usage = '''
+arg "[example]" {
+  help "Example directory under examples/ (omit if using --root)"
+  choices "brand-identity" "adapters-vector" "adapters-generative" "adapters-storybook" "adapters-framework"
+}
+flag "--root <root>" help="Explicit project root (overrides example)"
+flag "--port <port>" help="Dev server port (default depends on example)"
+flag "--host <host>" help="Bind host" default="127.0.0.1"
+flag "--open" help="Open the gallery URL in the default browser"
+arg "[extra]" var=#true help="Extra motif dev args"
+'''
+raw = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+example="${usage_example:-}"
+root="${usage_root:-}"
+port="${usage_port:-}"
+host="${usage_host:-127.0.0.1}"
+open_browser="${usage_open:-false}"
+
+# After `mise run dev -- …`, --open/-open are positional extras — lift them out.
+filtered_extra=()
+if [ -n "${usage_extra:-}" ]; then
+  eval "raw_extra=($usage_extra)"
+  for arg in "${raw_extra[@]}"; do
+    case "$arg" in
+      --open|-open) open_browser=true ;;
+      *) filtered_extra+=("$arg") ;;
+    esac
+  done
+fi
+
+if [ -n "$root" ]; then
+  :
+elif [ -n "$example" ]; then
+  root="examples/${example}"
+else
+  example="brand-identity"
+  root="examples/brand-identity"
+fi
+
+if [ -z "$port" ]; then
+  case "${example:-}" in
+    brand-identity|"") port=4173 ;;
+    adapters-vector) port=4174 ;;
+    adapters-generative) port=4175 ;;
+    adapters-storybook) port=4176 ;;
+    adapters-framework) port=4182 ;;
+    *) port=4173 ;;
+  esac
+fi
+
+if [ ! -f "${root}/motif.config.ts" ] && [ ! -f "${root}/motif.config.mjs" ]; then
+  echo "No motif.config.ts under ${root}" >&2
+  echo "Try: mise run examples" >&2
+  exit 1
+fi
+
+url="http://${host}:${port}"
+
+if [[ "$open_browser" == "true" ]]; then
+  (
+    sleep 1
+    if command -v open >/dev/null 2>&1; then
+      open "$url" >/dev/null 2>&1 || true
+    elif command -v xdg-open >/dev/null 2>&1; then
+      xdg-open "$url" >/dev/null 2>&1 || true
+    fi
+  ) &
+fi
+
+echo "Gallery root: ${root}"
+echo "Opening:      ${url}"
+pnpm motif dev --root "${root}" --host "${host}" --port "${port}" "${filtered_extra[@]}"
+'''
+
+[tasks."dev:brand-identity"]
+description = "Gallery: examples/brand-identity (:4173)"
+alias = "dev:brand"
+usage = 'flag "--open" help="Open gallery in the default browser"'
+raw = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+root="examples/brand-identity"
+port=4173
+url="http://127.0.0.1:${port}"
+if [[ "${usage_open:-false}" == "true" ]]; then
+  ( sleep 1; open "$url" >/dev/null 2>&1 || true ) &
+fi
+echo "Gallery root: ${root}"
+echo "Opening:      ${url}"
+pnpm motif dev --root "$root" --host 127.0.0.1 --port "$port"
+'''
+
+[tasks."dev:adapters-vector"]
+description = "Gallery: examples/adapters-vector (:4174)"
+alias = "dev:vector"
+usage = 'flag "--open" help="Open gallery in the default browser"'
+raw = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+root="examples/adapters-vector"
+port=4174
+url="http://127.0.0.1:${port}"
+if [[ "${usage_open:-false}" == "true" ]]; then
+  ( sleep 1; open "$url" >/dev/null 2>&1 || true ) &
+fi
+echo "Gallery root: ${root}"
+echo "Opening:      ${url}"
+pnpm motif dev --root "$root" --host 127.0.0.1 --port "$port"
+'''
+
+[tasks."dev:adapters-generative"]
+description = "Gallery: examples/adapters-generative (:4175)"
+alias = "dev:generative"
+usage = 'flag "--open" help="Open gallery in the default browser"'
+raw = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+root="examples/adapters-generative"
+port=4175
+url="http://127.0.0.1:${port}"
+if [[ "${usage_open:-false}" == "true" ]]; then
+  ( sleep 1; open "$url" >/dev/null 2>&1 || true ) &
+fi
+echo "Gallery root: ${root}"
+echo "Opening:      ${url}"
+pnpm motif dev --root "$root" --host 127.0.0.1 --port "$port"
+'''
+
+[tasks."dev:adapters-storybook"]
+description = "Gallery: examples/adapters-storybook (:4176)"
+alias = "dev:storybook"
+usage = 'flag "--open" help="Open gallery in the default browser"'
+raw = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+root="examples/adapters-storybook"
+port=4176
+url="http://127.0.0.1:${port}"
+if [[ "${usage_open:-false}" == "true" ]]; then
+  ( sleep 1; open "$url" >/dev/null 2>&1 || true ) &
+fi
+echo "Gallery root: ${root}"
+echo "Opening:      ${url}"
+pnpm motif dev --root "$root" --host 127.0.0.1 --port "$port"
+'''
+
+[tasks."dev:adapters-framework"]
+description = "Gallery: examples/adapters-framework (:4182)"
+alias = "dev:framework"
+usage = 'flag "--open" help="Open gallery in the default browser"'
+raw = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+root="examples/adapters-framework"
+port=4182
+url="http://127.0.0.1:${port}"
+if [[ "${usage_open:-false}" == "true" ]]; then
+  ( sleep 1; open "$url" >/dev/null 2>&1 || true ) &
+fi
+echo "Gallery root: ${root}"
+echo "Opening:      ${url}"
+pnpm motif dev --root "$root" --host 127.0.0.1 --port "$port"
+'''
+
+[tasks.clean]
+description = "motif clean (default root: examples/brand-identity)"
+usage = '''
+flag "--root <root>" help="Project root" default="examples/brand-identity"
+flag "--output" help="Also clean .motif/output"
+flag "--screenshots" help="Also clean .motif/screenshots"
+arg "[extra]" var=#true help="Extra motif clean args"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+eval "extra=(${usage_extra:-})"
+args=(clean --root "${usage_root?}")
+if [[ "${usage_output:-false}" == "true" ]]; then
+  args+=(--output)
+fi
+if [[ "${usage_screenshots:-false}" == "true" ]]; then
+  args+=(--screenshots)
+fi
+pnpm motif "${args[@]}" "${extra[@]}"
+'''
+
+[tasks.inspect]
+description = "motif inspect --schema --json (default root: examples/brand-identity)"
+usage = '''
+arg "<selector>" help="Design selector"
+flag "--root <root>" help="Project root" default="examples/brand-identity"
+arg "[extra]" var=#true help="Extra motif inspect args"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+eval "extra=(${usage_extra:-})"
+pnpm motif inspect "${usage_selector:?}" --schema --json --root "${usage_root?}" "${extra[@]}"
+'''

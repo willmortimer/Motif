@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { hashContent } from "@motif/core";
@@ -9,10 +9,11 @@ import {
   type MotifProject,
 } from "@motif/project";
 import {
-  exportAppIcon,
-  exportMark,
+  buildRecipeBundle,
   isExportRecipe,
   renderDesign,
+  type ExportFile,
+  type ExportRecipe,
 } from "@motif/renderer";
 
 import { ExitCode } from "../exit-codes.ts";
@@ -22,13 +23,16 @@ import { CliError, writeDiagnostic, writeJson, writeLine } from "../protocol.ts"
 import { requireRenderedSvg } from "../require-rendered-svg.ts";
 import { parseDesignSelector } from "../resolve-selector.ts";
 
+const RECIPE_HELP =
+  "mark, app-icon, favicon, ios-app-icon, android-icon, macos-icon, social-card";
+
 export interface ExportArtifactResult {
   recipe: string;
-  format: "svg" | "png";
+  format: string;
   path: string;
   absolutePath: string;
-  width: number;
-  height: number;
+  width?: number;
+  height?: number;
   hash: string;
   sha256: string;
 }
@@ -38,6 +42,7 @@ export interface ExportResult {
   recipe: string;
   designId: string;
   variantId: string;
+  outputDir: string;
   artifacts: ExportArtifactResult[];
 }
 
@@ -129,6 +134,35 @@ async function writeArtifact(
   await writeFile(absolutePath, data);
 }
 
+/**
+ * Write all recipe files into a staging directory, then rename into place.
+ */
+async function writeBundleAtomically(
+  project: MotifProject,
+  finalDir: string,
+  files: readonly ExportFile[],
+): Promise<void> {
+  const tmpRoot = path.join(project.root, ".motif", "tmp");
+  await mkdir(tmpRoot, { recursive: true });
+  const staging = path.join(
+    tmpRoot,
+    `export-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  );
+  await mkdir(staging, { recursive: true });
+
+  try {
+    for (const file of files) {
+      await writeArtifact(path.join(staging, file.relativePath), file.data);
+    }
+    await mkdir(path.dirname(finalDir), { recursive: true });
+    await rm(finalDir, { recursive: true, force: true });
+    await rename(staging, finalDir);
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
 export async function runExport(
   flags: ExportFlags,
   options: { emit?: boolean } = {},
@@ -138,11 +172,12 @@ export async function runExport(
 
   if (!isExportRecipe(flags.recipe)) {
     throw new CliError(
-      `Unknown export recipe "${flags.recipe}". Expected mark or app-icon.`,
+      `Unknown export recipe "${flags.recipe}". Expected ${RECIPE_HELP}.`,
       ExitCode.Usage,
     );
   }
 
+  const recipe = flags.recipe;
   const { designId, variantId } = resolveSelector(flags);
   const design = requireDesign(project, designId);
   const variant = resolveVariant(design, variantId);
@@ -165,102 +200,59 @@ export async function runExport(
     throw new CliError(message, ExitCode.Render, {
       designId,
       variantId,
-      recipe: flags.recipe,
+      recipe,
     });
   }
 
-  const outputRoot = path.join(project.outputDir, "export", designId, variantId);
-  const pixelRatio = design.definition.canvas.pixelRatio ?? 1;
-  const artifacts: ExportArtifactResult[] = [];
   const svg = requireRenderedSvg(rendered, { designId, variantId });
+  const outputDir = path.join(
+    project.outputDir,
+    "export",
+    designId,
+    variantId,
+    recipe,
+  );
 
+  let bundle;
   try {
-    if (flags.recipe === "mark") {
-      const exported = exportMark({
-        svg,
-        includePng: true,
-        pixelRatio,
-      });
-
-      const svgPath = path.join(outputRoot, "mark.svg");
-      await writeArtifact(svgPath, exported.svg);
-      artifacts.push({
-        recipe: flags.recipe,
-        format: "svg",
-        path: relativeOutputPath(project.root, svgPath),
-        absolutePath: svgPath,
-        width: exported.width,
-        height: exported.height,
-        hash: exported.hash,
-        sha256: exported.hash,
-      });
-
-      if (exported.png) {
-        const pngPath = path.join(outputRoot, "mark.png");
-        await writeArtifact(pngPath, exported.png.data);
-        const pngHash = hashContent(exported.png.data);
-        artifacts.push({
-          recipe: flags.recipe,
-          format: "png",
-          path: relativeOutputPath(project.root, pngPath),
-          absolutePath: pngPath,
-          width: exported.png.width,
-          height: exported.png.height,
-          hash: pngHash,
-          sha256: pngHash,
-        });
-      }
-    } else {
-      const exported = exportAppIcon({
-        svg,
-        canvas: design.definition.canvas,
-        includePng: true,
-        pixelRatio,
-      });
-
-      const svgPath = path.join(outputRoot, "app-icon.svg");
-      await writeArtifact(svgPath, exported.svg);
-      artifacts.push({
-        recipe: flags.recipe,
-        format: "svg",
-        path: relativeOutputPath(project.root, svgPath),
-        absolutePath: svgPath,
-        width: exported.width,
-        height: exported.height,
-        hash: exported.hash,
-        sha256: exported.hash,
-      });
-
-      if (exported.png) {
-        const pngPath = path.join(outputRoot, "app-icon.png");
-        await writeArtifact(pngPath, exported.png.data);
-        const pngHash = hashContent(exported.png.data);
-        artifacts.push({
-          recipe: flags.recipe,
-          format: "png",
-          path: relativeOutputPath(project.root, pngPath),
-          absolutePath: pngPath,
-          width: exported.png.width,
-          height: exported.png.height,
-          hash: pngHash,
-          sha256: pngHash,
-        });
-      }
-    }
+    bundle = buildRecipeBundle(recipe, {
+      svg,
+      designId,
+      variantId,
+      canvas: design.definition.canvas,
+      name: design.title,
+    });
+    await writeBundleAtomically(project, outputDir, bundle.files);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new CliError(
-      `Failed to export ${flags.recipe}: ${message}`,
+      `Failed to export ${recipe}: ${message}`,
       ExitCode.Export,
-      { designId, variantId, recipe: flags.recipe },
+      { designId, variantId, recipe },
     );
   }
 
+  const artifacts: ExportArtifactResult[] = bundle.files.map((file) => {
+    const absolutePath = path.join(outputDir, file.relativePath);
+    const hash = hashContent(file.data);
+    return {
+      recipe,
+      format: file.format,
+      path: relativeOutputPath(project.root, absolutePath),
+      absolutePath,
+      hash,
+      sha256: hash,
+      ...(file.width !== undefined ? { width: file.width } : {}),
+      ...(file.height !== undefined ? { height: file.height } : {}),
+    };
+  });
+
   const result: ExportResult = {
     ok: true,
-    recipe: flags.recipe,
+    recipe,
     designId,
     variantId,
+    outputDir: relativeOutputPath(project.root, outputDir),
     artifacts,
   };
 
@@ -268,10 +260,10 @@ export async function runExport(
     if (flags.json) {
       writeJson(result);
     } else {
-      writeLine(`Exported ${flags.recipe} for ${designId}/${variantId}`);
+      writeLine(`Exported ${recipe} for ${designId}/${variantId}`);
+      writeLine(`  dir: ${result.outputDir}`);
       for (const artifact of artifacts) {
         writeLine(`  ${artifact.format}: ${artifact.path}`);
-        writeLine(`    hash: ${artifact.hash}`);
       }
     }
 
@@ -282,3 +274,6 @@ export async function runExport(
 
   return result;
 }
+
+// Ensure ExportRecipe stays referenced for callers/tests.
+export type { ExportRecipe };

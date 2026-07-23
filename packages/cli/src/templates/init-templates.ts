@@ -90,7 +90,7 @@ The primary source files are ordinary project files. Generated outputs live unde
 motif list --json
 motif inspect <design> --schema --json
 motif variants <design> --json
-motif render <design>/<variant> --format svg,png,webp --json
+motif render <design>/<variant> --format svg,png,webp,jpeg,avif --json
 motif capture <design>/<variant> --json
 motif matrix <design> --json
 motif board <board> --json
@@ -98,7 +98,16 @@ motif board brand-theme --design <design> --json
 motif board identity-comparison --designs <a>,<b> --json
 motif diff <left> <right> --json
 motif validate <design>/<variant> --json
-motif export <recipe> --json
+motif export mark --selector <design>/<variant> --json
+motif export favicon --selector <design>/<variant> --json
+motif capture --url <storybook-iframe-url> --json
+motif board safe-area --design <design> --json
+motif board app-mockup --design <design> --json
+motif graph --json
+motif baseline update|status --json
+motif diff <selector> --against-baseline --json
+motif ci --json
+motif mcp
 \`\`\`
 
 ## Workflow

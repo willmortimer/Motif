@@ -1,0 +1,38 @@
+{
+  "name": "@motif/example-adapters-framework",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "React / Vue / Svelte / Solid Motif adapter fixtures + host Vite bridge demo config.",
+  "scripts": {
+    "motif": "motif",
+    "list": "motif list --json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/adapter-react": "workspace:*",
+    "@motif/adapter-solid": "workspace:*",
+    "@motif/adapter-svelte": "workspace:*",
+    "@motif/adapter-vue": "workspace:*",
+    "motif": "workspace:*",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "solid-js": "^1.9.5",
+    "svelte": "^5.28.2",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@motif/project": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "@motif/vite-plugin": "workspace:*",
+    "@types/node": "^22.15.30",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

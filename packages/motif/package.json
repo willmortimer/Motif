@@ -22,6 +22,7 @@
     "@motif/cli": "workspace:*",
     "@motif/core": "workspace:*",
     "@motif/gallery": "workspace:*",
+    "@motif/mcp": "workspace:*",
     "@motif/project": "workspace:*",
     "@motif/renderer": "workspace:*",
     "@motif/vite-plugin": "workspace:*"

@@ -150,13 +150,13 @@ Deliverables:
 - SVG.js adapter
 - Paper.js adapter
 - Satori adapter
-- Path and geometry inspection
+- Path and geometry inspection *(shipped: element counts, approximate visual bounds)*
 - Compound path handling
-- Gradient and mask inspection
-- Optional SVG optimization
-- Editable versus production export modes
+- Gradient and mask inspection *(shipped: detection flags)*
+- Optional SVG optimization *(shipped: lightweight `--optimize` production pass)*
+- Editable versus production export modes *(shipped: `optimizeSvg` editable|production)*
 - Typography specimen boards
-- Font registry
+- Font registry *(partial: fonts listed from `motif.config` on inspect)*
 - Font hashing
 - Live-text and outline policies
 
@@ -178,14 +178,14 @@ Deliverables:
 - Canvas 2D adapter
 - Three.js SVG adapter
 - Three.js WebGL adapter
-- Time and frame controls
+- Time and frame controls *(partial: seed/time/frame on render + inspect JSON)*
 - Seeded procedural variants
 - WebGL renderer pool
 - Static thumbnail replacement
-- Raster inspection
+- Raster inspection *(shipped: dimensions, alpha, luminance)*
 - Perceptual hash
 - Pixel and alpha diff
-- AVIF and JPEG export
+- AVIF and JPEG export *(shipped)*
 
 Success test:
 
@@ -201,17 +201,17 @@ Turn selected candidates into complete application-ready packages.
 
 Deliverables:
 
-- Favicon recipe
-- ICO exporter
-- macOS ICNS exporter
-- iOS AppIcon asset catalog
-- Android icon resources
-- Social-card recipes
-- Platform safe-area previews
-- Manifest files
-- Configurable output destinations
-- Atomic export
-- Provenance manifest
+- Favicon recipe *(shipped: SVG, ICO, PNGs, apple-touch, android-chrome, webmanifest)*
+- ICO exporter *(shipped)*
+- macOS ICNS exporter *(shipped: iconset PNGs + `.icns`)*
+- iOS AppIcon asset catalog *(shipped: AppIcon.appiconset)*
+- Android icon resources *(shipped: mipmap densities + playstore 512)*
+- Social-card recipes *(shipped: OG / square / portrait / wide)*
+- Platform safe-area previews *(shipped: `safe-area` board)*
+- Manifest files *(shipped: site.webmanifest + provenance.json)*
+- Configurable output destinations *(partial: under `.motif/output/export/...`; host tree copy still explicit)*
+- Atomic export *(shipped: staging rename)*
+- Provenance manifest *(shipped)*
 
 Success test:
 
@@ -227,15 +227,15 @@ Use existing application visual states inside Motif.
 
 Deliverables:
 
-- Simple CSF story adapter
-- Portable Stories integration
-- Existing Storybook capture
-- React adapter
-- Vue adapter
-- Svelte adapter
-- Solid adapter
-- Explicit host Vite integration
-- Application mockup boards
+- Simple CSF story adapter *(shipped)*
+- Portable Stories integration *(shipped: `composePortableStory`)*
+- Existing Storybook capture *(shipped: `motif capture --url`)*
+- React adapter *(shipped: `@motif/adapter-react`)*
+- Vue adapter *(shipped: `@motif/adapter-vue`)*
+- Svelte adapter *(shipped: `@motif/adapter-svelte`)*
+- Solid adapter *(shipped: `@motif/adapter-solid`)*
+- Explicit host Vite integration *(shipped: `motifHostPlugin` + `hostIntegration`)*
+- Application mockup boards *(shipped: `app-mockup` board)*
 
 Success test:
 
@@ -251,16 +251,16 @@ Make Motif a standard tool for coding agents.
 
 Deliverables:
 
-- MCP server
-- Editor commands
-- VS Code extension
-- Cursor integration guidance
-- Generated skills/instructions
-- CI summaries
-- Pull-request artifact bundles
-- Baseline diffing
-- Candidate comments or annotations
-- Machine-readable board graph
+- MCP server *(shipped: `@motif/mcp` / `motif mcp`)*
+- Editor commands *(shipped: VS Code tasks in `@motif/editor-bundle`)*
+- VS Code extension *(deferred: tasks + MCP cover the loop; full extension later)*
+- Cursor integration guidance *(shipped: editor-bundle mcp.json example)*
+- Generated skills/instructions *(shipped: `AGENTS.md` / init templates)*
+- CI summaries *(shipped: `motif ci`)*
+- Pull-request artifact bundles *(shipped: `.motif/ci/<stamp>/`)*
+- Baseline diffing *(shipped: `motif baseline` + `diff --against-baseline`)*
+- Candidate comments or annotations *(shipped: `annotations.json` in CI bundle)*
+- Machine-readable board graph *(shipped: `motif graph` + board `dependencies`)*
 
 Success test:
 

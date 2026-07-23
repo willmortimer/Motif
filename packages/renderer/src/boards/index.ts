@@ -2,6 +2,8 @@ export const BUILTIN_BOARD_IDS = [
   "brand-theme",
   "contact-sheet",
   "identity-comparison",
+  "safe-area",
+  "app-mockup",
 ] as const;
 
 export type BuiltinBoardId = (typeof BUILTIN_BOARD_IDS)[number];
@@ -25,6 +27,10 @@ export type {
   IdentityComparisonBoardInput,
   IdentityComparisonPanel,
 } from "./identity-comparison.ts";
+export { composeSafeAreaBoard } from "./safe-area.ts";
+export type { SafeAreaBoardInput } from "./safe-area.ts";
+export { composeAppMockupBoard } from "./app-mockup.ts";
+export type { AppMockupBoardInput } from "./app-mockup.ts";
 export { collectPaletteSwatches } from "./palette.ts";
 export {
   escapeXml,

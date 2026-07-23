@@ -1,0 +1,40 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Motif: list",
+      "type": "shell",
+      "command": "motif list --json",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Motif: graph",
+      "type": "shell",
+      "command": "motif graph --json",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Motif: baseline update",
+      "type": "shell",
+      "command": "motif baseline update --json",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Motif: ci bundle",
+      "type": "shell",
+      "command": "motif ci --json",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Motif: doctor",
+      "type": "shell",
+      "command": "motif doctor --json",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    }
+  ]
+}

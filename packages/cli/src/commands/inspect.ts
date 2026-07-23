@@ -5,6 +5,12 @@ import {
   type LoadedDesign,
   type MotifProject,
 } from "@motif/project";
+import {
+  inspectSvg,
+  optimizeSvg,
+  renderDesign,
+  type SvgInspection,
+} from "@motif/renderer";
 
 import { adapterToId } from "../adapter-id.ts";
 import { ExitCode } from "../exit-codes.ts";
@@ -28,6 +34,11 @@ export interface InspectResult {
     viewBox?: [number, number, number, number];
   };
   args?: Record<string, unknown>;
+  seed?: number;
+  time?: number;
+  frame?: number;
+  fonts?: Array<{ family: string; source: string }>;
+  artifact?: SvgInspection;
   variants: Array<{
     id: string;
     title?: string;
@@ -51,6 +62,19 @@ function requireDesign(
   return design;
 }
 
+function projectFonts(
+  project: MotifProject,
+): Array<{ family: string; source: string }> | undefined {
+  const fonts = project.config.fonts;
+  if (!fonts || fonts.length === 0) {
+    return undefined;
+  }
+  return fonts.map((font) => ({
+    family: font.family,
+    source: font.source,
+  }));
+}
+
 function buildDesignInspectResult(
   project: MotifProject,
   designId: string,
@@ -60,18 +84,21 @@ function buildDesignInspectResult(
   const design = requireDesign(project, designId);
   const variants = listVariants(project, designId);
 
-  if (variantId !== undefined) {
-    const match = variants.find((variant) => variant.id === variantId);
-    if (!match) {
-      throw new CliError(
-        `Variant not found: ${designId}/${variantId}`,
-        ExitCode.DesignDiscovery,
-        { designId, variantId },
-      );
-    }
+  let matchedVariant =
+    variantId === undefined
+      ? undefined
+      : design.variants.find((variant) => variant.id === variantId);
+
+  if (variantId !== undefined && !matchedVariant) {
+    throw new CliError(
+      `Variant not found: ${designId}/${variantId}`,
+      ExitCode.DesignDiscovery,
+      { designId, variantId },
+    );
   }
 
   const canvas = design.definition.canvas;
+  const fonts = projectFonts(project);
   const result: InspectResult = {
     ok: true,
     designId: design.id,
@@ -89,6 +116,7 @@ function buildDesignInspectResult(
         : {}),
       ...(canvas.viewBox !== undefined ? { viewBox: canvas.viewBox } : {}),
     },
+    ...(fonts !== undefined ? { fonts } : {}),
     variants: variants.map((variant) => ({
       id: variant.id,
       source: variant.source,
@@ -105,6 +133,49 @@ function buildDesignInspectResult(
 
   if (schema) {
     result.args = design.definition.args;
+  }
+
+  if (matchedVariant) {
+    if (matchedVariant.seed !== undefined) {
+      result.seed = matchedVariant.seed;
+    }
+    if (matchedVariant.time !== undefined) {
+      result.time = matchedVariant.time;
+    }
+    if (matchedVariant.frame !== undefined) {
+      result.frame = matchedVariant.frame;
+    }
+
+    try {
+      const rendered = renderDesign({
+        design: design.definition,
+        ...(matchedVariant.args !== undefined
+          ? { variantArgs: matchedVariant.args }
+          : {}),
+        request: {
+          designId,
+          variantId: matchedVariant.id,
+          ...(matchedVariant.seed !== undefined
+            ? { seed: matchedVariant.seed }
+            : {}),
+          ...(matchedVariant.time !== undefined
+            ? { time: matchedVariant.time }
+            : {}),
+          ...(matchedVariant.frame !== undefined
+            ? { frame: matchedVariant.frame }
+            : {}),
+        },
+      });
+      if (rendered.svg) {
+        result.artifact = inspectSvg(optimizeSvg(rendered.svg, { mode: "editable" }));
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new CliError(message, ExitCode.Render, {
+        designId,
+        variantId: matchedVariant.id,
+      });
+    }
   }
 
   return result;
@@ -163,6 +234,11 @@ export async function runInspect(
         `  canvas: ${result.canvas.width}×${result.canvas.height}`,
       );
       writeLine(`  variants: ${result.variants.length}`);
+      if (result.artifact) {
+        writeLine(
+          `  colors: ${result.artifact.colors.length} · paths: ${result.artifact.elementCounts.path}`,
+        );
+      }
       if (flags.schema && result.args) {
         writeLine(`  args: ${JSON.stringify(result.args)}`);
       }

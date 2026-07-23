@@ -15,13 +15,23 @@ motif doctor --json
 motif list --json
 motif inspect <selector> --schema --json
 motif variants <design> --json
-motif render <selector> --format svg,png,webp --json
+motif render <selector> --format svg,png,webp,jpeg,avif [--optimize] --json
+motif inspect <design>/<variant> --json   # includes artifact geometry/color report when SVG
 motif capture <selector> --json
 motif matrix <design> --json
 motif board <board> --json
 motif diff <left> <right> --mode bounds|pixel --json
 motif validate <selector> --json
 motif export <recipe> --json
+# recipes: mark | app-icon | favicon | ios-app-icon | android-icon | macos-icon | social-card
+motif capture --url http://127.0.0.1:6006/iframe.html?id=button--primary --json
+motif board safe-area --design <id> --json
+motif board app-mockup --design <id> --json
+motif graph --json
+motif baseline update|status --json
+motif diff <selector> --against-baseline --mode bounds|pixel --json
+motif ci --json
+motif mcp [--root <dir>]
 motif clean [--output] [--screenshots]
 ```
 
@@ -53,6 +63,10 @@ Install adapter packages when a design declares a non-core `adapter` field:
 | `@motif/adapter-canvas` | `canvas-2d` |
 | `@motif/adapter-three` | `three-svg`, `three-webgl` |
 | `@motif/adapter-storybook` | `storybook-csf` |
+| `@motif/adapter-react` | `react` |
+| `@motif/adapter-vue` | `vue` |
+| `@motif/adapter-svelte` | `svelte` |
+| `@motif/adapter-solid` | `solid` |
 
 ## Workflow
 

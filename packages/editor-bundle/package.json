@@ -1,0 +1,15 @@
+{
+  "name": "@motif/editor-bundle",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Copy-paste Cursor / VS Code / GitHub Actions templates for Motif agent workflows.",
+  "type": "module",
+  "files": [
+    "cursor",
+    "vscode",
+    "github"
+  ],
+  "engines": {
+    "node": ">=22"
+  }
+}

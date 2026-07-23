@@ -1,0 +1,25 @@
+{
+  "name": "@motif/adapter-solid",
+  "version": "0.0.0",
+  "description": "Motif Solid adapter — SSR Solid components to SVG for deterministic renders.",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "files": ["src"],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": { "solid-js": ">=1.8" },
+  "peerDependenciesMeta": { "solid-js": { "optional": true } },
+  "dependencies": {
+    "@motif/core": "workspace:*",
+    "@motif/renderer": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "solid-js": "^1.9.5",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": { "node": ">=22" }
+}

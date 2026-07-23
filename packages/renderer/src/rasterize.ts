@@ -1,7 +1,7 @@
 import { Resvg } from "@resvg/resvg-js";
 import sharp from "sharp";
 
-export type RasterFormat = "png" | "webp";
+export type RasterFormat = "png" | "webp" | "jpeg" | "avif";
 
 export interface RasterizeSvgOptions {
   pixelRatio?: number;
@@ -12,7 +12,11 @@ export interface RasterizedImage {
   width: number;
   height: number;
   format: RasterFormat;
-  mediaType: "image/png" | "image/webp";
+  mediaType:
+    | "image/png"
+    | "image/webp"
+    | "image/jpeg"
+    | "image/avif";
 }
 
 /**
@@ -40,28 +44,86 @@ export function rasterizeSvgToPng(
   };
 }
 
+async function encodeWithSharp(
+  pngData: Uint8Array,
+  format: Exclude<RasterFormat, "png">,
+): Promise<RasterizedImage> {
+  let pipeline = sharp(pngData);
+  switch (format) {
+    case "webp":
+      pipeline = pipeline.webp();
+      break;
+    case "jpeg":
+      pipeline = pipeline.flatten({ background: "#ffffff" }).jpeg({ quality: 90 });
+      break;
+    case "avif":
+      pipeline = pipeline.avif({ quality: 45 });
+      break;
+    default: {
+      const _exhaustive: never = format;
+      throw new Error(`Unsupported raster format: ${_exhaustive}`);
+    }
+  }
+
+  const buffer = await pipeline.toBuffer();
+  const metadata = await sharp(buffer).metadata();
+  const width = metadata.width;
+  const height = metadata.height;
+  if (width === undefined || height === undefined) {
+    throw new Error(`${format} encoder did not return image dimensions`);
+  }
+
+  const mediaType =
+    format === "webp"
+      ? "image/webp"
+      : format === "jpeg"
+        ? "image/jpeg"
+        : "image/avif";
+
+  return {
+    data: new Uint8Array(buffer),
+    width,
+    height,
+    format,
+    mediaType,
+  };
+}
+
 /**
  * Encode PNG bytes to WebP via Sharp.
  */
 export async function encodePngToWebp(
   pngData: Uint8Array,
 ): Promise<RasterizedImage> {
-  const webpBuffer = await sharp(pngData).webp().toBuffer();
-  const metadata = await sharp(webpBuffer).metadata();
-  const width = metadata.width;
-  const height = metadata.height;
+  return encodeWithSharp(pngData, "webp");
+}
 
-  if (width === undefined || height === undefined) {
-    throw new Error("WebP encoder did not return image dimensions");
-  }
+/**
+ * Encode PNG bytes to JPEG via Sharp (opaque white matte).
+ */
+export async function encodePngToJpeg(
+  pngData: Uint8Array,
+): Promise<RasterizedImage> {
+  return encodeWithSharp(pngData, "jpeg");
+}
 
-  return {
-    data: new Uint8Array(webpBuffer),
-    width,
-    height,
-    format: "webp",
-    mediaType: "image/webp",
-  };
+/**
+ * Encode PNG bytes to AVIF via Sharp.
+ */
+export async function encodePngToAvif(
+  pngData: Uint8Array,
+): Promise<RasterizedImage> {
+  return encodeWithSharp(pngData, "avif");
+}
+
+/**
+ * Encode PNG to a non-PNG raster format.
+ */
+export async function encodePngToFormat(
+  pngData: Uint8Array,
+  format: Exclude<RasterFormat, "png">,
+): Promise<RasterizedImage> {
+  return encodeWithSharp(pngData, format);
 }
 
 /**

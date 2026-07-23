@@ -38,7 +38,10 @@ export function BoardPage({ boardId, search }: BoardPageProps) {
   }
 
   return (
-    <Layout title="Board" subtitle={subtitle}>
+    <Layout title="Board" subtitle={subtitle} breadcrumbs={[
+      { label: "Boards", href: "/boards" },
+      { label: boardId },
+    ]}>
       <div class="board-surface">
         {loadError ? (
           <p class="error">{loadError}</p>
@@ -54,11 +57,11 @@ export function BoardPage({ boardId, search }: BoardPageProps) {
         )}
       </div>
       <p class="compare-meta">
-        Built-in boards: <code>brand-theme</code>, <code>contact-sheet</code>,{" "}
-        <code>identity-comparison</code>. Example:{" "}
+        Open the boards index for built-in and project boards, or jump to{" "}
         <a href={boardPath("brand-theme", { design: "hello" })}>
-          /board/brand-theme?design=hello
+          brand-theme?design=hello
         </a>
+        .
       </p>
     </Layout>
   );

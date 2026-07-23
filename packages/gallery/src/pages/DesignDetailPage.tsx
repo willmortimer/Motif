@@ -28,6 +28,11 @@ export function DesignDetailPage({
     <Layout
       title={title}
       subtitle={`${design.id}/${variantId}`}
+      breadcrumbs={[
+        { label: "Designs", href: "/" },
+        { label: design.title, href: designPath(design.id) },
+        { label: title },
+      ]}
       controls={
         <div class="controls-stack">
           <BackgroundToggle

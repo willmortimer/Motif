@@ -5,4 +5,4 @@ packages:
 allowBuilds:
   canvas: true
   esbuild: true
-  gl: set this to true or false
+  gl: true

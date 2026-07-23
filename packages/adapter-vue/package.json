@@ -1,0 +1,25 @@
+{
+  "name": "@motif/adapter-vue",
+  "version": "0.0.0",
+  "description": "Motif Vue adapter — SSR Vue components to SVG for deterministic renders.",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "files": ["src"],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": { "vue": ">=3.4" },
+  "peerDependenciesMeta": { "vue": { "optional": true } },
+  "dependencies": {
+    "@motif/core": "workspace:*",
+    "@motif/renderer": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4",
+    "vue": "^3.5.13"
+  },
+  "engines": { "node": ">=22" }
+}

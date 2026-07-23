@@ -14,7 +14,11 @@ export type CliCommandName =
   | "matrix"
   | "diff"
   | "doctor"
-  | "clean";
+  | "clean"
+  | "graph"
+  | "baseline"
+  | "ci"
+  | "mcp";
 
 export interface GlobalFlags {
   json: boolean;
@@ -35,12 +39,13 @@ export interface InspectFlags extends GlobalFlags {
   schema: boolean;
 }
 
-export type RenderFormat = "svg" | "png" | "webp";
+export type RenderFormat = "svg" | "png" | "webp" | "jpeg" | "avif";
 
 export interface RenderFlags extends GlobalFlags {
   selector: string;
   formats: RenderFormat[];
   out: string | undefined;
+  optimize: boolean;
 }
 
 export interface DevFlags extends GlobalFlags {
@@ -57,7 +62,10 @@ export interface BoardFlags extends GlobalFlags {
 }
 
 export interface CaptureFlags extends GlobalFlags {
-  selector: string;
+  /** Design/variant selector for Motif gallery capture. */
+  selector: string | undefined;
+  /** Capture an existing Storybook (or other) URL instead of the Motif gallery. */
+  url: string | undefined;
 }
 
 export interface ValidateFlags extends GlobalFlags {
@@ -88,9 +96,20 @@ export type DiffMode = "pixel" | "alpha" | "bounds";
 
 export interface DiffFlags extends GlobalFlags {
   left: string;
-  right: string;
+  right: string | undefined;
   mode: DiffMode;
+  againstBaseline: boolean;
 }
+
+export interface BaselineFlags extends GlobalFlags {
+  action: "update" | "status";
+}
+
+export type CiFlags = GlobalFlags;
+
+export type GraphFlags = GlobalFlags;
+
+export type McpFlags = GlobalFlags;
 
 export type ParsedCli =
   | { command: "init"; flags: InitFlags }
@@ -105,13 +124,23 @@ export type ParsedCli =
   | { command: "matrix"; flags: MatrixFlags }
   | { command: "diff"; flags: DiffFlags }
   | { command: "doctor"; flags: DoctorFlags }
-  | { command: "clean"; flags: CleanFlags };
+  | { command: "clean"; flags: CleanFlags }
+  | { command: "graph"; flags: GraphFlags }
+  | { command: "baseline"; flags: BaselineFlags }
+  | { command: "ci"; flags: CiFlags }
+  | { command: "mcp"; flags: McpFlags };
 
-const SUPPORTED_RENDER_FORMATS = new Set<RenderFormat>(["svg", "png", "webp"]);
+const SUPPORTED_RENDER_FORMATS = new Set<RenderFormat>([
+  "svg",
+  "png",
+  "webp",
+  "jpeg",
+  "avif",
+]);
 const SUPPORTED_DIFF_MODES = new Set<DiffMode>(["pixel", "alpha", "bounds"]);
 
 const USAGE =
-  "Usage: motif <init|list|inspect|render|dev|board|capture|validate|export|matrix|diff|doctor|clean> [options]";
+  "Usage: motif <init|list|inspect|render|dev|board|capture|validate|export|matrix|diff|doctor|clean|graph|baseline|ci|mcp> [options]";
 
 const HELP_TEXT = `${USAGE}
 
@@ -119,16 +148,21 @@ Commands:
   init                 Scaffold motif.config.ts, designs/, AGENTS.md
   list                 List designs, variants, and boards [--tag|--status]
   inspect <selector>   Show design metadata (--schema for args)
-  render <selector>    Render SVG/PNG/WebP to .motif/output
+  render <selector>    Render SVG/PNG/WebP/JPEG/AVIF to .motif/output
   dev                  Start the local Preact gallery
-  board <id>           brand-theme | contact-sheet | identity-comparison | project boards
-  capture <selector>   Screenshot /render via Puppeteer Core
+  board <id>           brand-theme | contact-sheet | identity-comparison | safe-area | app-mockup | project boards
+  capture <selector>   Screenshot Motif /render (or --url for Storybook/external)
   validate <selector>  Render then check vector safety policies
-  export <recipe>      Recipes: mark | app-icon
+  export <recipe>      Recipes: mark | app-icon | favicon | ios-app-icon | android-icon | macos-icon | social-card
   matrix <design>      Expand variantMatrix / --arg and render combinations
-  diff <left> <right>  Compare two selectors (--mode pixel|alpha|bounds)
+  diff <left> <right>  Compare two selectors (--mode bounds|pixel|alpha)
+  diff <left> --against-baseline  Compare selector to .motif/baseline
   doctor               Report environment, project, Chrome, and adapter health
   clean                Remove .motif/cache and .motif/tmp [--output] [--screenshots]
+  graph                Emit machine-readable board dependency graph
+  baseline update|status  Update or inspect .motif/baseline snapshots
+  ci                   Write CI/PR artifact bundle under .motif/ci/
+  mcp                  Start Motif MCP stdio server
 
 Global flags: --json  --root <path>`;
 
@@ -140,7 +174,7 @@ function parseRenderFormats(value: string): RenderFormat[] {
 
   if (requested.length === 0) {
     throw new CliError(
-      "At least one format is required (svg, png, webp).",
+      "At least one format is required (svg, png, webp, jpeg, avif).",
       ExitCode.Usage,
     );
   }
@@ -149,7 +183,7 @@ function parseRenderFormats(value: string): RenderFormat[] {
   for (const format of requested) {
     if (!SUPPORTED_RENDER_FORMATS.has(format as RenderFormat)) {
       throw new CliError(
-        `Unsupported format "${format}". Expected comma-separated svg, png, and/or webp.`,
+        `Unsupported format "${format}". Expected comma-separated svg, png, webp, jpeg, and/or avif.`,
         ExitCode.Usage,
       );
     }
@@ -225,10 +259,14 @@ export function parseArgv(argv: string[]): ParsedCli {
     command !== "matrix" &&
     command !== "diff" &&
     command !== "doctor" &&
-    command !== "clean"
+    command !== "clean" &&
+    command !== "graph" &&
+    command !== "baseline" &&
+    command !== "ci" &&
+    command !== "mcp"
   ) {
     throw new CliError(
-      `Unknown command "${command}". Expected init, list, inspect, render, dev, board, capture, validate, export, matrix, diff, doctor, or clean.`,
+      `Unknown command "${command}". Expected init, list, inspect, render, dev, board, capture, validate, export, matrix, diff, doctor, clean, graph, baseline, ci, or mcp.`,
       ExitCode.Usage,
     );
   }
@@ -241,6 +279,7 @@ export function parseArgv(argv: string[]): ParsedCli {
   let schema = false;
   let formats: RenderFormat[] = ["svg"];
   let out: string | undefined;
+  let optimize = false;
   let host: string | undefined;
   let port: number | undefined;
   let design: string | undefined;
@@ -250,6 +289,8 @@ export function parseArgv(argv: string[]): ParsedCli {
   let tag: string | undefined;
   let status: string | undefined;
   let mode: DiffMode = "pixel";
+  let url: string | undefined;
+  let againstBaseline = false;
   const matrixArgs: string[] = [];
   const positionals: string[] = [];
 
@@ -268,6 +309,36 @@ export function parseArgv(argv: string[]): ParsedCli {
         break;
       case "--schema":
         schema = true;
+        break;
+      case "--optimize":
+        if (command !== "render") {
+          throw new CliError(
+            "--optimize is only valid with render",
+            ExitCode.Usage,
+          );
+        }
+        optimize = true;
+        break;
+      case "--url": {
+        if (command !== "capture") {
+          throw new CliError(
+            "--url is only valid with capture",
+            ExitCode.Usage,
+          );
+        }
+        const taken = takeValue(rest, i, "--url");
+        url = taken.value;
+        i = taken.nextIndex;
+        break;
+      }
+      case "--against-baseline":
+        if (command !== "diff") {
+          throw new CliError(
+            "--against-baseline is only valid with diff",
+            ExitCode.Usage,
+          );
+        }
+        againstBaseline = true;
         break;
       case "--root": {
         const taken = takeValue(rest, i, "--root");
@@ -480,7 +551,7 @@ export function parseArgv(argv: string[]): ParsedCli {
       const selector = positionals[0];
       if (selector === undefined) {
         throw new CliError(
-          "Usage: motif render <design/variant|tag:…|status:…> [--format svg,png,webp] [--out dir] [--json]",
+          "Usage: motif render <design/variant|tag:…|status:…> [--format svg,png,webp,jpeg,avif] [--optimize] [--out dir] [--json]",
           ExitCode.Usage,
         );
       }
@@ -513,7 +584,7 @@ export function parseArgv(argv: string[]): ParsedCli {
       }
       return {
         command: "render",
-        flags: { ...globals, selector, formats, out },
+        flags: { ...globals, selector, formats, out, optimize },
       };
     }
     case "dev": {
@@ -571,9 +642,9 @@ export function parseArgv(argv: string[]): ParsedCli {
     }
     case "capture": {
       const captureSelector = positionals[0];
-      if (captureSelector === undefined) {
+      if (captureSelector === undefined && url === undefined) {
         throw new CliError(
-          "Usage: motif capture <design/variant> [--json]",
+          "Usage: motif capture <design/variant> | motif capture --url <storybook-or-page-url> [--json]",
           ExitCode.Usage,
         );
       }
@@ -603,7 +674,11 @@ export function parseArgv(argv: string[]): ParsedCli {
       }
       return {
         command: "capture",
-        flags: { ...globals, selector: captureSelector },
+        flags: {
+          ...globals,
+          selector: captureSelector,
+          url,
+        },
       };
     }
     case "validate": {
@@ -743,15 +818,27 @@ export function parseArgv(argv: string[]): ParsedCli {
     case "diff": {
       const left = positionals[0];
       const right = positionals[1];
-      if (left === undefined || right === undefined) {
+      if (left === undefined) {
+        throw new CliError(
+          "Usage: motif diff <left> <right> | motif diff <left> --against-baseline [--mode …] [--json]",
+          ExitCode.Usage,
+        );
+      }
+      if (!againstBaseline && right === undefined) {
         throw new CliError(
           "Usage: motif diff <leftSelector> <rightSelector> [--mode pixel|alpha|bounds] [--json]",
           ExitCode.Usage,
         );
       }
-      if (positionals.length > 2) {
+      if (againstBaseline && right !== undefined) {
         throw new CliError(
-          `Unexpected argument "${positionals[2]}"`,
+          "diff --against-baseline takes a single selector",
+          ExitCode.Usage,
+        );
+      }
+      if (positionals.length > (againstBaseline ? 1 : 2)) {
+        throw new CliError(
+          `Unexpected argument "${positionals[againstBaseline ? 1 : 2]}"`,
           ExitCode.Usage,
         );
       }
@@ -792,6 +879,7 @@ export function parseArgv(argv: string[]): ParsedCli {
           left,
           right,
           mode,
+          againstBaseline,
         },
       };
     }
@@ -854,6 +942,52 @@ export function parseArgv(argv: string[]): ParsedCli {
         command: "clean",
         flags: { ...globals, output, screenshots },
       };
+    }
+    case "graph": {
+      if (positionals.length > 0) {
+        throw new CliError(
+          `Unexpected argument "${positionals[0]}". graph takes no positional arguments.`,
+          ExitCode.Usage,
+        );
+      }
+      return { command: "graph", flags: globals };
+    }
+    case "baseline": {
+      const action = positionals[0];
+      if (action !== "update" && action !== "status") {
+        throw new CliError(
+          "Usage: motif baseline <update|status> [--json]",
+          ExitCode.Usage,
+        );
+      }
+      if (positionals.length > 1) {
+        throw new CliError(
+          `Unexpected argument "${positionals[1]}"`,
+          ExitCode.Usage,
+        );
+      }
+      return {
+        command: "baseline",
+        flags: { ...globals, action },
+      };
+    }
+    case "ci": {
+      if (positionals.length > 0) {
+        throw new CliError(
+          `Unexpected argument "${positionals[0]}". ci takes no positional arguments.`,
+          ExitCode.Usage,
+        );
+      }
+      return { command: "ci", flags: globals };
+    }
+    case "mcp": {
+      if (positionals.length > 0) {
+        throw new CliError(
+          `Unexpected argument "${positionals[0]}". mcp takes no positional arguments.`,
+          ExitCode.Usage,
+        );
+      }
+      return { command: "mcp", flags: globals };
     }
     default: {
       const exhaustive: never = command;

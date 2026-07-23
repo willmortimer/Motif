@@ -39,6 +39,10 @@ export function DesignGridPage({
     <Layout
       title={design.title}
       subtitle={`${design.id} · ${visibleVariants.length} of ${design.variants.length} variants`}
+      breadcrumbs={[
+        { label: "Designs", href: "/" },
+        { label: design.title },
+      ]}
       controls={
         <div class="controls-stack">
           <VariantFilters

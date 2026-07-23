@@ -1,13 +1,63 @@
 import {
   getDesign,
+  listBoards,
   listDesigns,
   listVariants,
   loadProject,
   type MotifProject,
 } from "@motif/project";
-import { renderDesign } from "@motif/renderer";
+import { BUILTIN_BOARD_IDS, renderDesign } from "@motif/renderer";
 
-import type { DesignsApiResponse, GalleryDesignSummary } from "./types.ts";
+import type { DesignsApiResponse, GalleryBoardSummary, GalleryDesignSummary } from "./types.ts";
+
+function adapterId(adapter: unknown): string | undefined {
+  if (typeof adapter === "string") {
+    return adapter;
+  }
+  if (
+    adapter &&
+    typeof adapter === "object" &&
+    "id" in adapter &&
+    typeof (adapter as { id: unknown }).id === "string"
+  ) {
+    return (adapter as { id: string }).id;
+  }
+  return undefined;
+}
+
+function builtinBoardTitle(id: string): string {
+  switch (id) {
+    case "brand-theme":
+      return "Brand theme";
+    case "contact-sheet":
+      return "Contact sheet";
+    case "identity-comparison":
+      return "Identity comparison";
+    case "safe-area":
+      return "Safe area";
+    case "app-mockup":
+      return "App mockup";
+    default:
+      return id;
+  }
+}
+
+export function buildGalleryBoards(project: MotifProject): GalleryBoardSummary[] {
+  const projectBoards: GalleryBoardSummary[] = listBoards(project).map((board) => ({
+    id: board.id,
+    title: board.title,
+    kind: "project" as const,
+    sourcePath: board.sourcePath,
+  }));
+
+  const builtins: GalleryBoardSummary[] = BUILTIN_BOARD_IDS.map((id) => ({
+    id,
+    title: builtinBoardTitle(id),
+    kind: "builtin" as const,
+  }));
+
+  return [...builtins, ...projectBoards];
+}
 
 export async function loadMotifProject(root?: string): Promise<MotifProject> {
   return loadProject(root);
@@ -20,10 +70,13 @@ export function buildDesignsResponse(project: MotifProject): DesignsApiResponse 
       throw new Error(`Design missing after discovery: ${summary.id}`);
     }
 
+    const adapter = adapterId(design.definition.adapter);
+
     return {
       id: summary.id,
       title: summary.title,
       sourcePath: summary.sourcePath,
+      ...(adapter !== undefined ? { adapter } : {}),
       variants: listVariants(project, summary.id),
       canvas: {
         width: design.definition.canvas.width,
@@ -38,6 +91,7 @@ export function buildDesignsResponse(project: MotifProject): DesignsApiResponse 
   return {
     projectRoot: project.root,
     designs,
+    boards: buildGalleryBoards(project),
   };
 }
 

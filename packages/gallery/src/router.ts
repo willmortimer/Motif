@@ -43,6 +43,10 @@ export interface DesignRoute {
   kind: "overview";
 }
 
+export interface BoardsListRoute {
+  kind: "boards";
+}
+
 export interface DesignGridRoute {
   kind: "design";
   designId: string;
@@ -74,6 +78,7 @@ export interface BoardRoute {
 
 export type AppRoute =
   | DesignRoute
+  | BoardsListRoute
   | DesignGridRoute
   | DesignDetailRoute
   | RenderRoute
@@ -84,6 +89,10 @@ export type AppRoute =
 export function parseRoute(pathname: string, search = ""): AppRoute {
   if (pathname === "/" || pathname === "") {
     return { kind: "overview" };
+  }
+
+  if (pathname === "/boards" || pathname === "/boards/") {
+    return { kind: "boards" };
   }
 
   if (pathname === "/compare") {
@@ -131,6 +140,10 @@ export function parseRoute(pathname: string, search = ""): AppRoute {
   }
 
   return { kind: "unknown" };
+}
+
+export function boardsPath(): string {
+  return "/boards";
 }
 
 export function designPath(designId: string): string {

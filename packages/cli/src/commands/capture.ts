@@ -29,7 +29,8 @@ export interface CaptureResult {
   hash: string;
   sha256: string;
   executablePath: string;
-  galleryUrl: string;
+  galleryUrl?: string;
+  sourceUrl: string;
 }
 
 const VIEWPORT = {
@@ -62,12 +63,124 @@ function screenshotFileName(designId: string, variantId: string): string {
   return `${safeDesign}__${safeVariant}.png`;
 }
 
+function urlScreenshotName(url: string): string {
+  const hashed = hashContent(url).slice(0, 12);
+  return `url__${hashed}.png`;
+}
+
 export async function runCapture(
   flags: CaptureFlags,
   options: { emit?: boolean } = {},
 ): Promise<CaptureResult> {
   const emit = options.emit ?? true;
   const project = await loadProjectCli(flags.root ?? process.cwd());
+
+  const chrome = await discoverChromeExecutable(
+    project.config.browser?.executablePath,
+  );
+  if (!chrome) {
+    throw new CliError(
+      "Chrome/Chromium not found. Set PUPPETEER_EXECUTABLE_PATH or install Google Chrome.",
+      ExitCode.BrowserUnavailable,
+    );
+  }
+
+  const screenshotsDir = path.join(project.root, ".motif", "screenshots");
+
+  // External Storybook / page capture path.
+  if (flags.url !== undefined) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(flags.url);
+    } catch {
+      throw new CliError(
+        `Invalid --url "${flags.url}". Expected an absolute http(s) URL.`,
+        ExitCode.Usage,
+      );
+    }
+    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+      throw new CliError(
+        `Unsupported URL protocol "${parsedUrl.protocol}". Use http: or https:.`,
+        ExitCode.Usage,
+      );
+    }
+
+    const absolutePath = path.join(screenshotsDir, urlScreenshotName(flags.url));
+    let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined;
+
+    try {
+      browser = await puppeteer.launch({
+        executablePath: chrome.executablePath,
+        headless: true,
+        args: ["--no-sandbox", "--disable-setuid-sandbox"],
+      });
+      const page = await browser.newPage();
+      await page.setViewport({
+        width: VIEWPORT.width,
+        height: VIEWPORT.height,
+        deviceScaleFactor: VIEWPORT.deviceScaleFactor,
+      });
+      await page.goto(flags.url, {
+        waitUntil: "networkidle0",
+        timeout: 60_000,
+      });
+      await mkdir(path.dirname(absolutePath), { recursive: true });
+      const buffer = await page.screenshot({
+        type: "png",
+        fullPage: false,
+      });
+      const data = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+      await writeFile(absolutePath, data);
+      const contentHash = hashContent(data);
+      const result: CaptureResult = {
+        ok: true,
+        designId: "url",
+        variantId: hashedLabel(flags.url),
+        path: relativeOutputPath(project.root, absolutePath),
+        absolutePath,
+        width: VIEWPORT.width,
+        height: VIEWPORT.height,
+        deviceScaleFactor: VIEWPORT.deviceScaleFactor,
+        hash: contentHash,
+        sha256: contentHash,
+        executablePath: chrome.executablePath,
+        sourceUrl: flags.url,
+      };
+
+      if (emit) {
+        if (flags.json) {
+          writeJson(result);
+        } else {
+          writeLine(`Captured URL ${flags.url}`);
+          writeLine(`  ${result.path}`);
+          writeLine(`  hash: ${result.hash}`);
+        }
+        writeDiagnostic(`wrote ${result.absolutePath}`);
+        writeDiagnostic(`chrome: ${chrome.executablePath} (${chrome.source})`);
+      }
+
+      return result;
+    } catch (error) {
+      if (error instanceof CliError) {
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      throw new CliError(`Capture failed: ${message}`, ExitCode.Render, {
+        url: flags.url,
+      });
+    } finally {
+      if (browser) {
+        await browser.close().catch(() => undefined);
+      }
+    }
+  }
+
+  if (flags.selector === undefined) {
+    throw new CliError(
+      "capture requires a design/variant selector or --url",
+      ExitCode.Usage,
+    );
+  }
 
   let designId: string;
   let variantId: string | undefined;
@@ -100,17 +213,6 @@ export async function runCapture(
     );
   }
 
-  const chrome = await discoverChromeExecutable(
-    project.config.browser?.executablePath,
-  );
-  if (!chrome) {
-    throw new CliError(
-      "Chrome/Chromium not found. Set PUPPETEER_EXECUTABLE_PATH or install Google Chrome.",
-      ExitCode.BrowserUnavailable,
-    );
-  }
-
-  const screenshotsDir = path.join(project.root, ".motif", "screenshots");
   const absolutePath = path.join(
     screenshotsDir,
     screenshotFileName(designId, variantId),
@@ -181,6 +283,7 @@ export async function runCapture(
       sha256: contentHash,
       executablePath: chrome.executablePath,
       galleryUrl: server.galleryUrl,
+      sourceUrl: renderUrl,
     };
 
     if (emit) {
@@ -211,4 +314,8 @@ export async function runCapture(
     }
     await server.close().catch(() => undefined);
   }
+}
+
+function hashedLabel(url: string): string {
+  return hashContent(url).slice(0, 12);
 }

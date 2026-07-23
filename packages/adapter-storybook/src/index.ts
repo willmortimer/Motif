@@ -11,6 +11,12 @@ export {
   defineStorybookCsfDesign,
   type DefineStorybookCsfDesignOptions,
 } from "./define-csf-design.ts";
+export {
+  composePortableStory,
+  type ComposePortableStoryOptions,
+  type PortableStoryMeta,
+  type PortableStoryObject,
+} from "./portable-story.ts";
 export { registerStorybookAdapters } from "./register.ts";
 
 registerStorybookAdapters();

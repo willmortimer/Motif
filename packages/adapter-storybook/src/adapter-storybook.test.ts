@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   adaptStorybookCsf,
+  composePortableStory,
   defineStorybookCsfDesign,
   evaluateStoryOutput,
   STORYBOOK_CSF_ADAPTER_ID,
@@ -58,5 +59,25 @@ describe("@motif/adapter-storybook", () => {
     expect(result.svg).toContain('fill="#ff5500"');
     expect(result.artifact.kind).toBe("vector");
     expect(result.artifact.hash.length).toBeGreaterThan(0);
+  });
+
+  it("composes a Portable Stories meta+story into a Motif design", () => {
+    const design = composePortableStory<{ fill: string }>({
+      id: "portable-mark",
+      canvas: { width: 48, height: 48 },
+      meta: {
+        title: "Mark/Portable",
+        args: { fill: "#00aa88" },
+        component: (args) =>
+          `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="${args.fill}"/></svg>`,
+      },
+      story: {
+        name: "Default",
+        args: { fill: "#2244ff" },
+      },
+    });
+
+    const result = renderDesign({ design });
+    expect(result.svg).toContain('fill="#2244ff"');
   });
 });

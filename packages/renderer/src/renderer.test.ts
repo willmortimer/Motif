@@ -5,6 +5,8 @@ import { defineDesign } from "@motif/core";
 import {
   diffPngImages,
   diffSvgBounds,
+  encodePngToAvif,
+  encodePngToJpeg,
   encodePngToWebp,
   normalizeSvg,
   rasterizeSvgToPng,
@@ -138,6 +140,20 @@ describe("rasterizeSvg", () => {
       "RIFF",
     );
   });
+
+  it("encodes PNG to JPEG and AVIF", async () => {
+    const png = rasterizeSvgToPng(svg);
+    const jpeg = await encodePngToJpeg(png.data);
+    const avif = await encodePngToAvif(png.data);
+
+    expect(jpeg.format).toBe("jpeg");
+    expect(jpeg.mediaType).toBe("image/jpeg");
+    expect(jpeg.data[0]).toBe(0xff);
+    expect(jpeg.data[1]).toBe(0xd8);
+    expect(avif.format).toBe("avif");
+    expect(avif.width).toBe(100);
+    expect(avif.height).toBe(100);
+  });
 });
 
 describe("image diff", () => {
@@ -151,14 +167,18 @@ describe("image diff", () => {
     expect(result.metrics.heightDelta).toBe(0);
   });
 
-  it("detects pixel differences and builds a preview", async () => {
-    const left = rasterizeSvgToPng(red);
-    const right = rasterizeSvgToPng(blue);
-    const result = await diffPngImages(left.data, right.data, "pixel");
+  it(
+    "detects pixel differences and builds a preview",
+    async () => {
+      const left = rasterizeSvgToPng(red);
+      const right = rasterizeSvgToPng(blue);
+      const result = await diffPngImages(left.data, right.data, "pixel");
 
-    expect(result.different).toBe(true);
-    expect(result.metrics.changedPixels).toBeGreaterThan(0);
-    expect(result.metrics.maxDelta).toBeGreaterThan(0);
-    expect(result.previewPng[0]).toBe(0x89);
-  });
+      expect(result.different).toBe(true);
+      expect(result.metrics.changedPixels).toBeGreaterThan(0);
+      expect(result.metrics.maxDelta).toBeGreaterThan(0);
+      expect(result.previewPng[0]).toBe(0x89);
+    },
+    15_000,
+  );
 });

@@ -1,5 +1,8 @@
-# --- Smoke / temp ---
+# --- Smoke / temp / personal host mirrors ---
 tmp/
+# Local demos cloned from private host brand trees (not for public publish)
+examples/from-existing-*/
+examples/FROM_EXISTING.md
 
 # --- Dependencies / build ---
 node_modules/
@@ -11,13 +14,9 @@ coverage/
 .vite/
 *.local
 
-# --- Motif runtime caches (when used in-repo) ---
-.motif/cache/
-.motif/tmp/
-
-# Project choice whether to commit these; default ignore:
-.motif/output/
-.motif/screenshots/
+# --- Motif runtime / generated (never commit) ---
+.motif/
+**/.motif/
 
 # --- Package managers ---
 npm-debug.log*
@@ -54,10 +53,7 @@ pnpm-debug.log*
 .trae/
 .windsurf/
 .zencoder/
-.cursor/plans/
-.cursor/projects/
-.cursor/ai-tracking/
-.cursor/*.log
+.cursor/
 **/agent-transcripts/
 **/agent-tools/
 *.agent.md.local
@@ -72,6 +68,14 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+*.pem
+*.p12
+*.key
+id_rsa*
+id_ed25519*
+credentials.json
+**/secrets/**
+!**/secrets/.gitkeep
 
 # --- Docs source archive (local only) ---
 *-docs.zip
