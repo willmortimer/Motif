@@ -1,0 +1,8 @@
+packages:
+  - "packages/*"
+  - "examples/*"
+  - "apps/*"
+allowBuilds:
+  canvas: true
+  esbuild: true
+  gl: set this to true or false

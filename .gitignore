@@ -1,0 +1,81 @@
+# --- Smoke / temp ---
+tmp/
+
+# --- Dependencies / build ---
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+.vite/
+*.local
+
+# --- Motif runtime caches (when used in-repo) ---
+.motif/cache/
+.motif/tmp/
+
+# Project choice whether to commit these; default ignore:
+.motif/output/
+.motif/screenshots/
+
+# --- Package managers ---
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+
+# --- Agent / AI local state (do not commit) ---
+.claude/settings.local.json
+.claude/downloads/
+.continuer/
+.continue/
+.aider*
+.airops/
+.autogen/
+.crewai/
+.factory/
+.gemini/
+.goose/
+.grok/
+.junie/
+.kilocode/
+.kiro/
+.codex/
+.crush/
+.neovate/
+.openhands/
+.pi/
+.opencode/
+.qwen/
+.roo/
+.semcoder/
+.trae/
+.windsurf/
+.zencoder/
+.cursor/plans/
+.cursor/projects/
+.cursor/ai-tracking/
+.cursor/*.log
+**/agent-transcripts/
+**/agent-tools/
+*.agent.md.local
+
+# --- Common editor / OS ---
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# --- Secrets / local env ---
+.env
+.env.*
+!.env.example
+
+# --- Docs source archive (local only) ---
+*-docs.zip
+motif_docs.zip
+
+# --- Internal research / private notes ---
+docs/internal/

@@ -1,0 +1,46 @@
+{
+  "name": "motif-monorepo",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Repository-local, agent-native visual design harness for brand identity and code-authored graphics.",
+  "packageManager": "pnpm@11.13.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "typecheck": "pnpm -r run typecheck",
+    "motif": "node packages/cli/bin/motif.mjs",
+    "test:core": "pnpm --filter @motif/core test",
+    "typecheck:core": "pnpm --filter @motif/core typecheck",
+    "test:renderer": "pnpm --filter @motif/renderer test",
+    "typecheck:renderer": "pnpm --filter @motif/renderer typecheck",
+    "test:adapter-svg": "pnpm --filter @motif/adapter-svg test",
+    "typecheck:adapter-svg": "pnpm --filter @motif/adapter-svg typecheck",
+    "test:adapter-paper": "pnpm --filter @motif/adapter-paper test",
+    "typecheck:adapter-paper": "pnpm --filter @motif/adapter-paper typecheck",
+    "test:adapter-svgjs": "pnpm --filter @motif/adapter-svgjs test",
+    "typecheck:adapter-svgjs": "pnpm --filter @motif/adapter-svgjs typecheck",
+    "test:adapter-satori": "pnpm --filter @motif/adapter-satori test",
+    "typecheck:adapter-satori": "pnpm --filter @motif/adapter-satori typecheck",
+    "test:adapters-vector": "pnpm --filter @motif/example-adapters-vector test",
+    "test:adapter-storybook": "pnpm --filter @motif/adapter-storybook test",
+    "typecheck:adapter-storybook": "pnpm --filter @motif/adapter-storybook typecheck",
+    "test:adapter-p5": "pnpm --filter @motif/adapter-p5 test",
+    "typecheck:adapter-p5": "pnpm --filter @motif/adapter-p5 typecheck",
+    "test:adapter-canvas": "pnpm --filter @motif/adapter-canvas test",
+    "typecheck:adapter-canvas": "pnpm --filter @motif/adapter-canvas typecheck",
+    "test:adapter-three": "pnpm --filter @motif/adapter-three test",
+    "typecheck:adapter-three": "pnpm --filter @motif/adapter-three typecheck",
+    "test:adapters-generative": "pnpm --filter @motif/example-adapters-generative test",
+    "test:cli": "pnpm --filter @motif/cli test",
+    "typecheck:cli": "pnpm --filter @motif/cli typecheck",
+    "test:cache": "pnpm --filter @motif/cache test",
+    "typecheck:cache": "pnpm --filter @motif/cache typecheck",
+    "smoke:pack": "node scripts/smoke-pack.mjs"
+  },
+  "devDependencies": {
+    "@motif/cli": "workspace:*"
+  }
+}
