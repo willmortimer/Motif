@@ -1,0 +1,38 @@
+{
+  "name": "@motif/cli",
+  "version": "0.0.0",
+  "description": "Motif agent CLI: init, list, inspect, render, board, capture, validate, export, matrix, and diff.",
+  "type": "module",
+  "bin": {
+    "motif": "./bin/motif.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "start": "node ./bin/motif.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/cache": "workspace:*",
+    "@motif/core": "workspace:*",
+    "@motif/project": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "@motif/vite-plugin": "workspace:*",
+    "puppeteer-core": "^24.22.0",
+    "tsx": "^4.20.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
