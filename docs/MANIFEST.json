@@ -1,0 +1,107 @@
+{
+  "project": "Motif",
+  "description": "Repository-local, agent-native visual identity and graphics workbench documentation.",
+  "markdown_file_count": 20,
+  "files": [
+    {
+      "name": "01_PRODUCT_VISION.md",
+      "bytes": 5191,
+      "sha256": "02cf256a2ae742c191ae09a9735d8dfb4d9418938ca94950e34db438ed354c40"
+    },
+    {
+      "name": "02_DESIGN_PRINCIPLES.md",
+      "bytes": 5555,
+      "sha256": "6115b367433cd07b573892add136857405176846a51d7c3a8a1b0fbad8169341"
+    },
+    {
+      "name": "03_ARCHITECTURE.md",
+      "bytes": 13195,
+      "sha256": "7aa9f2c7e33f69770d578aa4d745a9cbf667fd92049be1a2eeea56a3b5e5c513"
+    },
+    {
+      "name": "04_STACK_AND_DEPENDENCIES.md",
+      "bytes": 8006,
+      "sha256": "41574765308af86d7bae28ad3cf6fe733fd6de51b9797eb4304a036d39f7e413"
+    },
+    {
+      "name": "05_FORMATS_AND_ADAPTERS.md",
+      "bytes": 8495,
+      "sha256": "28ca38e54c1334897115b2998fe7fe8ad03119fec7a3ff291ffa51ea9fa4d88d"
+    },
+    {
+      "name": "06_DESIGN_MODULE_SPEC.md",
+      "bytes": 8293,
+      "sha256": "12b54a5c9e6458bcd3f5d6b851e9ee74e09297a097a1871ff8c95827d82224ce"
+    },
+    {
+      "name": "07_AGENT_CLI_AND_PROTOCOL.md",
+      "bytes": 7811,
+      "sha256": "0fd92f7f7d498d215b133d48449c1aeff9e9f812f73ce61f2c6ee2feb0dae13c"
+    },
+    {
+      "name": "08_GALLERY_AND_HUMAN_UX.md",
+      "bytes": 6989,
+      "sha256": "16dc4c489111752483bc1b64ff275e346c9c4ee50e558b85cc352ba710bca2a4"
+    },
+    {
+      "name": "09_RENDERING_EXPORTS_AND_INSPECTION.md",
+      "bytes": 8094,
+      "sha256": "22cdd20e8206a9dcfa39de3577c8a7658b3ae4216303783d536352ee9a27622e"
+    },
+    {
+      "name": "10_DETERMINISM_SECURITY_AND_SANDBOXING.md",
+      "bytes": 6030,
+      "sha256": "e30fb58f913358c4edb2e8d2fbebc516ef8a9cf3bc39a5d97d08f22b0684037b"
+    },
+    {
+      "name": "11_STORYBOOK_AND_ECOSYSTEM_INTEGRATION.md",
+      "bytes": 5572,
+      "sha256": "4b7b6e42243e2e08c997418333a3e9ccbe0d9150f2c79b7026b92289d755fce4"
+    },
+    {
+      "name": "12_REPOSITORY_LAYOUT_AND_PACKAGING.md",
+      "bytes": 6077,
+      "sha256": "995c0600e490de93c1dce9978aeead1c0695335d4c7180c0026595ffb21d958e"
+    },
+    {
+      "name": "13_ROADMAP.md",
+      "bytes": 7246,
+      "sha256": "43a533020891b71af8af24216b8437ff9057a05e8d7d2d7d55b015afcee49958"
+    },
+    {
+      "name": "14_OPEN_QUESTIONS_AND_DECISIONS.md",
+      "bytes": 7347,
+      "sha256": "a78c6e1ddd60a58c5649572ed75cf45200ec9f1a15dba8c78f17d76b7d8bde46"
+    },
+    {
+      "name": "15_EXAMPLE_CONFIGURATION_AND_WORKFLOW.md",
+      "bytes": 7237,
+      "sha256": "37b4c96f0e980adf542908dbded8287b441f19219876771050d38fdcd930e86e"
+    },
+    {
+      "name": "16_CONTEXT_TRACEABILITY.md",
+      "bytes": 9294,
+      "sha256": "ea68dac89c126b0a9d5dd59f9b495890d0923ea4e3f2606d5df7b51b30ba87b1"
+    },
+    {
+      "name": "17_PRIOR_ART_AND_PATTERNS.md",
+      "bytes": 6226,
+      "sha256": "685de9dde2ff930299609cecfeabb70135eb9776702e96c152bdec2339f5a848"
+    },
+    {
+      "name": "18_V0_1_SPRINT.md",
+      "bytes": 3362,
+      "sha256": "f1286fd7e7a2e411d76a778a27206ea3f782914fd86ed292af744481aef5076f"
+    },
+    {
+      "name": "AGENTS.md",
+      "bytes": 3869,
+      "sha256": "1bdf5ab6dc753d2f7ac254c4103c098d25fb7bd300e1b813b73163bb35dc1fc0"
+    },
+    {
+      "name": "README.md",
+      "bytes": 9301,
+      "sha256": "ad778910e6304e05554325dd65b99aea8fde173df877651a79f7d080f115114b"
+    }
+  ]
+}

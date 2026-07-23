@@ -1,0 +1,213 @@
+# Motif Agent Instructions
+
+This file is a template for the `AGENTS.md` that `motif init` should generate inside a user's project.
+
+## Purpose
+
+Use Motif to author, render, compare, inspect, validate, and export visual artifacts in this repository.
+
+The primary source files are ordinary project files. Generated outputs live under `.motif/` unless an export recipe explicitly writes to an application asset directory.
+
+## Common commands
+
+```bash
+motif doctor --json
+motif list --json
+motif inspect <selector> --schema --json
+motif variants <design> --json
+motif render <selector> --format svg,png,webp --json
+motif capture <selector> --json
+motif matrix <design> --json
+motif board <board> --json
+motif diff <left> <right> --mode bounds|pixel --json
+motif validate <selector> --json
+motif export <recipe> --json
+motif clean [--output] [--screenshots]
+```
+
+`render` and `matrix` JSON include `cache: "hit"` or `cache: "miss"`.
+
+## Selectors
+
+```text
+<design>
+<design>/<variant>
+tag:<name>          # e.g. tag:featured
+status:<name>       # e.g. status:candidate
+boards/<board-id>
+file:designs/logo.svg
+```
+
+Use `motif doctor --json` to verify environment, project config, Chrome, and registered adapters.
+
+## Optional adapters
+
+Install adapter packages when a design declares a non-core `adapter` field:
+
+| Package | Adapter id |
+|---|---|
+| `@motif/adapter-paper` | `paper` |
+| `@motif/adapter-svgjs` | `svgjs` |
+| `@motif/adapter-satori` | `satori` |
+| `@motif/adapter-p5` | `p5` |
+| `@motif/adapter-canvas` | `canvas-2d` |
+| `@motif/adapter-three` | `three-svg`, `three-webgl` |
+| `@motif/adapter-storybook` | `storybook-csf` |
+
+## Workflow
+
+1. Discover existing designs and variants.
+2. Inspect the design schema.
+3. Read the source file before editing it.
+4. Preserve curated and final variants unless the user explicitly asks to replace them.
+5. Create new exploratory variants rather than overwriting selected candidates.
+6. Render after meaningful changes.
+7. Inspect both the image and structured metadata.
+8. Preview marks at small actual sizes.
+9. Use boards or contact sheets when presenting multiple candidates.
+10. Validate before exporting production assets.
+11. Report the exact selectors and output paths.
+
+## Source conventions
+
+Typical files:
+
+```text
+designs/**/*.design.ts
+designs/**/*.design.tsx
+designs/**/*.design.mjs
+designs/**/*.svg
+designs/boards/**/*.board.tsx
+```
+
+Project configuration:
+
+```text
+motif.config.ts
+```
+
+Generated files:
+
+```text
+.motif/cache/
+.motif/output/
+.motif/screenshots/
+```
+
+## Determinism
+
+Always use explicit values when a design is procedural:
+
+- Seed
+- Time
+- Frame
+- FPS
+- Canvas size
+- Device pixel ratio
+
+Do not use uncontrolled global randomness.
+
+## Variant conventions
+
+Statuses:
+
+```text
+exploratory
+candidate
+featured
+rejected
+final
+```
+
+Prefer:
+
+- Descriptive IDs
+- Stable parameter names
+- Small focused matrices
+- Curated named variants for important candidates
+- Deterministic generated IDs
+
+Avoid:
+
+- Renaming final variants without reason
+- Deleting rejected variants when they remain useful evidence
+- Generating thousands of combinations without filters
+- Hiding major visual changes inside unrelated refactors
+
+## Output discipline
+
+When invoking CLI commands programmatically:
+
+- Use `--json`
+- Parse stdout as JSON
+- Treat stderr as diagnostics
+- Check the exit code
+- Verify artifact hashes and paths
+- Do not scrape the human gallery
+
+## Visual review
+
+For marks and icons, always inspect:
+
+- Transparent background
+- White background
+- Dark background
+- 16 px
+- 24 px
+- 32 px
+- 64 px
+- Large preview
+- Visual bounds
+- Vector-safety status
+
+## SVG rules
+
+For production logo assets:
+
+- Preserve a valid view box
+- Avoid external references
+- Avoid embedded raster images
+- Avoid scripts and event handlers
+- Avoid accidental text dependencies
+- Use explicit fills and strokes
+- Validate before export
+
+## Browser capture
+
+Use browser capture for:
+
+- HTML/CSS
+- Storybook
+- WebGL
+- Full boards
+- Application mockups
+
+Use direct SVG rendering for:
+
+- Raw SVG
+- SVG JSX
+- Paper.js SVG
+- SVG.js
+- Satori
+- Three.js SVGRenderer
+
+Do not use a browser merely to convert known SVG into PNG.
+
+## Presenting work
+
+When showing multiple candidates:
+
+- Generate a contact sheet or board
+- Label variants clearly
+- Use consistent scale and backgrounds
+- Include actual-size previews
+- Identify the exact selector for each candidate
+- Distinguish exploratory from recommended candidates
+
+## Safety
+
+Treat project design modules as executable code.
+
+Do not enable external network access unless the task requires it.
+
+Do not modify application production assets until the user selects a candidate or explicitly requests an export recipe.
