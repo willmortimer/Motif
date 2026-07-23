@@ -198,6 +198,7 @@ motif/
 │   ├── adapters-generative/
 │   ├── adapters-storybook/
 │   ├── adapters-framework/
+│   ├── generative-mark/
 │   ├── p5-generative/
 │   ├── paper-geometry/
 │   ├── three-effects/

@@ -203,6 +203,8 @@ Required deterministic controls:
 - Canvas size
 - Pixel ratio
 
+Live “logo lab” explorers (seed scrubbers, geometry sliders, color pickers, animation loops) are **not** mirrored in the Motif gallery. Represent the same feature set as design `args` + curated variants, bake motion with `time`/`frame`, and review stills — see `examples/generative-mark/`. Hosts keep freeform UIs optional; Motif is the agent/CI/export substrate.
+
 ### Canvas 2D
 
 Best for:
@@ -211,6 +213,7 @@ Best for:
 - Procedural textures
 - Image compositing
 - Libraries that draw to a canvas
+- Logo-lab-style lattice draws that need stroke/line (Motif’s headless p5 runtime is intentionally minimal)
 
 Output:
 

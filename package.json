@@ -32,6 +32,7 @@
     "test:adapter-svelte": "pnpm --filter @motif/adapter-svelte test",
     "test:adapter-solid": "pnpm --filter @motif/adapter-solid test",
     "test:adapters-framework": "pnpm --filter @motif/example-adapters-framework test",
+    "test:generative-mark": "pnpm --filter @motif/example-generative-mark test",
     "test:mcp": "pnpm --filter @motif/mcp test",
     "test:adapter-p5": "pnpm --filter @motif/adapter-p5 test",
     "typecheck:adapter-p5": "pnpm --filter @motif/adapter-p5 typecheck",
