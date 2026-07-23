@@ -1,0 +1,27 @@
+{
+  "name": "@motif/example-adapters-storybook",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "CSF-simple Storybook bridge fixture for Motif.",
+  "scripts": {
+    "motif": "motif",
+    "list": "motif list --json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/adapter-storybook": "workspace:*",
+    "motif": "workspace:*"
+  },
+  "devDependencies": {
+    "@motif/project": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "@motif/example-brand-identity",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Tilde BrandLab Home Signal / Home Directory marks as Motif designs.",
+  "scripts": {
+    "motif": "motif",
+    "list": "motif list --json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "motif": "workspace:*"
+  },
+  "devDependencies": {
+    "@motif/project": "workspace:*",
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

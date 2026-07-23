@@ -1,0 +1,29 @@
+{
+  "name": "@motif/example-adapters-vector",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Working v0 fixtures for paper / svgjs / satori adapters.",
+  "scripts": {
+    "motif": "motif",
+    "list": "motif list --json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/adapter-paper": "workspace:*",
+    "@motif/adapter-satori": "workspace:*",
+    "@motif/adapter-svgjs": "workspace:*",
+    "motif": "workspace:*"
+  },
+  "devDependencies": {
+    "@motif/project": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

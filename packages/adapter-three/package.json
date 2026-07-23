@@ -1,0 +1,33 @@
+{
+  "name": "@motif/adapter-three",
+  "version": "0.0.0",
+  "description": "Motif Three.js adapter for SVG and optional WebGL raster output.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/core": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "canvas": "^3.1.0",
+    "jsdom": "^26.1.0",
+    "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^22.15.30",
+    "@types/three": "^0.175.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

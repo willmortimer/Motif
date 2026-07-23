@@ -1,0 +1,29 @@
+{
+  "name": "@motif/adapter-paper",
+  "version": "0.0.0",
+  "description": "Motif Paper.js adapter for Bézier / compound-path SVG authoring.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/core": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "paper-jsdom": "^0.12.18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

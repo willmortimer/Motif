@@ -1,0 +1,25 @@
+{
+  "name": "@motif/example-adapters-generative",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Generative adapter fixtures for p5, canvas-2d, and Three.js.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/adapter-canvas": "workspace:*",
+    "@motif/adapter-p5": "workspace:*",
+    "@motif/adapter-three": "workspace:*",
+    "motif": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
