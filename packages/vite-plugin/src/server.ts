@@ -3,7 +3,7 @@ import path from "node:path";
 import { createServer, type InlineConfig, type ViteDevServer } from "vite";
 
 import { loadMotifProject } from "./api.ts";
-import { motifPlugin, preactPlugin, resolveGalleryRoot } from "./plugin.ts";
+import { motifPlugin, reactPlugin, resolveGalleryRoot } from "./plugin.ts";
 
 export interface CreateGalleryServerOptions {
   root?: string;
@@ -33,7 +33,7 @@ export async function createGalleryServer(
   const config: InlineConfig = {
     root: galleryRoot,
     envDir: project.root,
-    plugins: [preactPlugin(), motifPlugin({ root: project.root })],
+    plugins: [...reactPlugin(), motifPlugin({ root: project.root })],
     server: {
       host,
       port,

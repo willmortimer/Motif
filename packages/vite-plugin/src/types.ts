@@ -20,10 +20,19 @@ export interface GalleryBoardSummary {
   sourcePath?: string;
 }
 
+export interface GalleryIdentitySummary {
+  id: string;
+  title: string;
+  sourcePath: string;
+  marks: Record<string, string>;
+  contexts: Record<string, string>;
+}
+
 export interface DesignsApiResponse {
   projectRoot: string;
   designs: GalleryDesignSummary[];
   boards: GalleryBoardSummary[];
+  identities: GalleryIdentitySummary[];
 }
 
 export interface RenderApiMeta {

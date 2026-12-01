@@ -1,3 +1,6 @@
+import type { CSSProperties } from "react";
+import { Tabs } from "@motif/ui";
+
 import type { BackgroundMode, PreviewOptions } from "../types.ts";
 
 interface BackgroundToggleProps {
@@ -21,27 +24,34 @@ export function BackgroundToggle({
   onCustomColorChange,
 }: BackgroundToggleProps) {
   return (
-    <div class="controls-row">
-      <span class="controls-label">Background</span>
-      <div class="segmented">
-        {MODES.map((mode) => (
-          <button
-            key={mode.id}
-            type="button"
-            class={background === mode.id ? "segment active" : "segment"}
-            onClick={() => onBackgroundChange(mode.id)}
-          >
-            {mode.label}
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="text-[0.85rem] text-paper-muted">Background</span>
+      <Tabs.Root
+        value={background}
+        onValueChange={(value) => {
+          if (
+            value === "transparent" ||
+            value === "light" ||
+            value === "dark" ||
+            value === "custom"
+          ) {
+            onBackgroundChange(value);
+          }
+        }}
+      >
+        <Tabs.List aria-label="Preview background">
+          {MODES.map((mode) => (
+            <Tabs.Tab key={mode.id} value={mode.id}>
+              {mode.label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </Tabs.Root>
       {background === "custom" ? (
         <input
           type="color"
           value={customColor}
-          onInput={(event) =>
-            onCustomColorChange((event.currentTarget as HTMLInputElement).value)
-          }
+          onChange={(event) => onCustomColorChange(event.currentTarget.value)}
           aria-label="Custom background color"
         />
       ) : null}
@@ -54,15 +64,16 @@ interface ActualSizeToggleProps {
   onChange: (value: boolean) => void;
 }
 
-export function ActualSizeToggle({ actualSize, onChange }: ActualSizeToggleProps) {
+export function ActualSizeToggle({
+  actualSize,
+  onChange,
+}: ActualSizeToggleProps) {
   return (
-    <label class="checkbox">
+    <label className="inline-flex items-center gap-2 text-[0.9rem]">
       <input
         type="checkbox"
         checked={actualSize}
-        onChange={(event) =>
-          onChange((event.currentTarget as HTMLInputElement).checked)
-        }
+        onChange={(event) => onChange(event.currentTarget.checked)}
       />
       Actual size
     </label>
@@ -78,7 +89,7 @@ interface PreviewFrameProps {
   onLoad?: () => void;
 }
 
-function backgroundStyle(options: PreviewOptions): Record<string, string> {
+function backgroundStyle(options: PreviewOptions): CSSProperties {
   switch (options.background) {
     case "light":
       return { backgroundColor: "#ffffff" };
@@ -105,20 +116,20 @@ export function PreviewFrame({
 }: PreviewFrameProps) {
   const frameClass =
     options.background === "transparent"
-      ? "preview-frame checkerboard"
-      : "preview-frame";
+      ? "preview-frame checkerboard flex min-h-[180px] items-center justify-center p-4"
+      : "preview-frame flex min-h-[180px] items-center justify-center p-4";
 
-  const imageStyle = options.actualSize
+  const imageStyle: CSSProperties | undefined = options.actualSize
     ? { width: `${width}px`, height: `${height}px` }
     : undefined;
 
   return (
-    <div class={frameClass} style={backgroundStyle(options)}>
+    <div className={frameClass} style={backgroundStyle(options)}>
       <img
         src={src}
         alt={alt}
         style={imageStyle}
-        class="preview-image"
+        className="preview-image max-h-[220px] max-w-full object-contain"
         onLoad={onLoad}
       />
     </div>

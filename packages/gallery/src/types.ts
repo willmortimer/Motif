@@ -1,3 +1,22 @@
+export type GalleryArgValue = number | string;
+
+export interface GalleryConstructionNodeBounds {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface GalleryConstructionNode {
+  readonly id: string;
+  readonly label: string;
+  readonly bounds?: GalleryConstructionNodeBounds;
+}
+
+export interface GalleryConstructionGraph {
+  readonly nodes: readonly GalleryConstructionNode[];
+}
+
 export interface GalleryVariant {
   id: string;
   title?: string;
@@ -7,6 +26,8 @@ export interface GalleryVariant {
   source: "export" | "matrix";
   exportName?: string;
   matrixId?: string;
+  /** Exposed render parameters when present on the designs API payload. */
+  args?: Record<string, GalleryArgValue>;
 }
 
 export interface GalleryDesign {
@@ -15,10 +36,14 @@ export interface GalleryDesign {
   sourcePath: string;
   adapter?: string;
   variants: GalleryVariant[];
+  construction?: GalleryConstructionGraph;
+  args?: Record<string, GalleryArgValue>;
   canvas: {
     width: number;
     height: number;
     pixelRatio?: number;
+    /** SVG user-space viewBox when known; defaults to `[0,0,width,height]` in the viewport. */
+    viewBox?: readonly [number, number, number, number];
   };
 }
 
@@ -29,10 +54,26 @@ export interface GalleryBoard {
   sourcePath?: string;
 }
 
+export interface GalleryReference {
+  id: string;
+  title?: string;
+}
+
+export interface GalleryIdentity {
+  id: string;
+  title: string;
+  sourcePath: string;
+  marks: Record<string, string>;
+  contexts: Record<string, string>;
+}
+
 export interface DesignsResponse {
   projectRoot: string;
   designs: GalleryDesign[];
   boards: GalleryBoard[];
+  identities: GalleryIdentity[];
+  /** Present when the designs API includes project references. */
+  references?: readonly GalleryReference[];
 }
 
 export type BackgroundMode = "transparent" | "light" | "dark" | "custom";

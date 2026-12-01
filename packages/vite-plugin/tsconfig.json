@@ -3,6 +3,8 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
     "types": ["node"],
     "noEmit": true,
     "allowImportingTsExtensions": true

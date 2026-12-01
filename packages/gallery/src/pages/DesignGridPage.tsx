@@ -1,4 +1,4 @@
-import { useMemo, useState } from "preact/hooks";
+import { useMemo, useState } from "react";
 
 import { renderSvgUrl } from "../api.ts";
 import { EmptyState, Layout } from "../components/Layout.tsx";
@@ -44,7 +44,7 @@ export function DesignGridPage({
         { label: design.title },
       ]}
       controls={
-        <div class="controls-stack">
+        <div className="flex flex-col gap-3">
           <VariantFilters
             variants={design.variants}
             filters={filters}
@@ -62,7 +62,9 @@ export function DesignGridPage({
           />
           <ActualSizeToggle
             actualSize={preview.actualSize}
-            onChange={(actualSize) => onPreviewChange({ ...preview, actualSize })}
+            onChange={(actualSize) =>
+              onPreviewChange({ ...preview, actualSize })
+            }
           />
         </div>
       }
@@ -72,11 +74,11 @@ export function DesignGridPage({
       ) : visibleVariants.length === 0 ? (
         <EmptyState message="No variants match the current filters." />
       ) : (
-        <div class="variant-grid">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
           {visibleVariants.map((variant) => (
             <a
               key={variant.id}
-              class="variant-card"
+              className="flex flex-col overflow-hidden rounded-[14px] border border-line bg-surface transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-line-strong hover:shadow-chrome"
               href={variantPath(design.id, variant.id)}
             >
               <PreviewFrame
@@ -86,16 +88,23 @@ export function DesignGridPage({
                 height={design.canvas.height}
                 options={preview}
               />
-              <div class="variant-meta">
+              <div className="flex flex-col gap-1 px-3.5 py-3">
                 <strong>{variant.title ?? variant.id}</strong>
-                <span>{variant.id}</span>
+                <span className="text-[0.875rem] text-paper-muted">
+                  {variant.id}
+                </span>
                 {variant.status || (variant.tags && variant.tags.length > 0) ? (
-                  <span class="variant-badges">
+                  <span className="flex flex-wrap gap-1.5">
                     {variant.status ? (
-                      <span class="badge">{variant.status}</span>
+                      <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[0.72rem] font-semibold tracking-wide text-accent-text">
+                        {variant.status}
+                      </span>
                     ) : null}
                     {variant.tags?.map((tag) => (
-                      <span key={tag} class="badge badge-muted">
+                      <span
+                        key={tag}
+                        className="inline-flex items-center rounded-full bg-white/6 px-2 py-0.5 text-[0.72rem] font-semibold tracking-wide text-paper-muted"
+                      >
                         {tag}
                       </span>
                     ))}

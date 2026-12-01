@@ -1,4 +1,4 @@
-import type { ComponentChildren } from "preact";
+import type { ReactNode } from "react";
 
 import { PageHeader } from "./AppShell.tsx";
 
@@ -6,8 +6,8 @@ interface LayoutProps {
   title: string;
   subtitle?: string | undefined;
   breadcrumbs?: Array<{ label: string; href?: string }> | undefined;
-  children: ComponentChildren;
-  controls?: ComponentChildren;
+  children: ReactNode;
+  controls?: ReactNode;
 }
 
 export function Layout({
@@ -18,14 +18,14 @@ export function Layout({
   controls,
 }: LayoutProps) {
   return (
-    <div class="page">
+    <div className="mx-auto max-w-[1280px] px-4 py-5 pb-8 sm:px-8 sm:py-7 sm:pb-10">
       <PageHeader
         title={title}
         {...(subtitle !== undefined ? { subtitle } : {})}
         {...(breadcrumbs !== undefined ? { breadcrumbs } : {})}
         {...(controls !== undefined ? { controls } : {})}
       />
-      <main class="page-main">{children}</main>
+      <main>{children}</main>
     </div>
   );
 }

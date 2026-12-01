@@ -59,18 +59,18 @@ export function VariantFilters({
   }
 
   return (
-    <div class="controls-row filter-row">
+    <div className="flex flex-wrap items-end gap-3">
       {statuses.length > 0 ? (
-        <label class="filter-control">
-          <span class="controls-label">Status</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[0.85rem] text-paper-muted">Status</span>
           <select
-            class="filter-select"
+            className="rounded-lg border border-line-strong bg-ink-raised px-2.5 py-1.5 font-inherit text-inherit"
             value={filters.status ?? ""}
             onChange={(event) => {
-              const target = event.currentTarget;
+              const value = event.currentTarget.value;
               onChange({
                 ...filters,
-                status: target.value.length > 0 ? target.value : null,
+                status: value.length > 0 ? value : null,
               });
             }}
           >
@@ -84,16 +84,16 @@ export function VariantFilters({
         </label>
       ) : null}
       {tags.length > 0 ? (
-        <label class="filter-control">
-          <span class="controls-label">Tag</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[0.85rem] text-paper-muted">Tag</span>
           <select
-            class="filter-select"
+            className="rounded-lg border border-line-strong bg-ink-raised px-2.5 py-1.5 font-inherit text-inherit"
             value={filters.tag ?? ""}
             onChange={(event) => {
-              const target = event.currentTarget;
+              const value = event.currentTarget.value;
               onChange({
                 ...filters,
-                tag: target.value.length > 0 ? target.value : null,
+                tag: value.length > 0 ? value : null,
               });
             }}
           >

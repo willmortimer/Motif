@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useState } from "react";
 
 import { renderSvgUrl } from "../api.ts";
 import { PreviewFrame } from "../components/PreviewControls.tsx";
@@ -19,7 +19,7 @@ export function RenderSurfacePage({
 
   return (
     <div
-      class="render-surface"
+      className="flex min-h-screen items-center justify-center p-6 [&_.preview-frame]:min-h-0"
       data-motif-surface="render"
       data-motif-ready={ready ? "true" : "false"}
     >

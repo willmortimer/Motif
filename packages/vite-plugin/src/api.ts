@@ -1,14 +1,21 @@
 import {
   getDesign,
+  getIdentity,
   listBoards,
   listDesigns,
+  listIdentities,
   listVariants,
   loadProject,
   type MotifProject,
 } from "@motif/project";
 import { BUILTIN_BOARD_IDS, renderDesign } from "@motif/renderer";
 
-import type { DesignsApiResponse, GalleryBoardSummary, GalleryDesignSummary } from "./types.ts";
+import type {
+  DesignsApiResponse,
+  GalleryBoardSummary,
+  GalleryDesignSummary,
+  GalleryIdentitySummary,
+} from "./types.ts";
 
 function adapterId(adapter: unknown): string | undefined {
   if (typeof adapter === "string") {
@@ -88,10 +95,28 @@ export function buildDesignsResponse(project: MotifProject): DesignsApiResponse 
     };
   });
 
+  const identities: GalleryIdentitySummary[] = listIdentities(project).map(
+    (summary) => {
+      const identity = getIdentity(project, summary.id);
+      if (!identity) {
+        throw new Error(`Identity missing after discovery: ${summary.id}`);
+      }
+
+      return {
+        id: summary.id,
+        title: summary.title,
+        sourcePath: summary.sourcePath,
+        marks: { ...identity.definition.marks },
+        contexts: { ...identity.definition.contexts },
+      };
+    },
+  );
+
   return {
     projectRoot: project.root,
     designs,
     boards: buildGalleryBoards(project),
+    identities,
   };
 }
 

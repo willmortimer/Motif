@@ -1,8 +1,4 @@
-import {
-  DesignCard,
-  EmptyState,
-  Layout,
-} from "../components/Layout.tsx";
+import { DesignCard, EmptyState, Layout } from "../components/Layout.tsx";
 import { renderSvgUrl } from "../api.ts";
 import { boardsPath, designPath } from "../router.ts";
 import type { GalleryBoard, GalleryDesign } from "../types.ts";
@@ -28,18 +24,24 @@ export function OverviewPage({
       title="Designs"
       subtitle={`Review marks and variants in ${projectRoot}`}
     >
-      <div class="overview-stats">
-        <div class="stat-tile">
-          <strong>{designs.length}</strong>
-          <span>Designs</span>
+      <div className="mb-7 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-[14px] border border-line bg-surface/88 px-[18px] py-4 backdrop-blur-sm">
+          <strong className="font-display block text-2xl tracking-tight">
+            {designs.length}
+          </strong>
+          <span className="text-[0.85rem] text-paper-muted">Designs</span>
         </div>
-        <div class="stat-tile">
-          <strong>{variantCount}</strong>
-          <span>Variants</span>
+        <div className="rounded-[14px] border border-line bg-surface/88 px-[18px] py-4 backdrop-blur-sm">
+          <strong className="font-display block text-2xl tracking-tight">
+            {variantCount}
+          </strong>
+          <span className="text-[0.85rem] text-paper-muted">Variants</span>
         </div>
-        <div class="stat-tile">
-          <strong>{boards.length}</strong>
-          <span>Boards</span>
+        <div className="rounded-[14px] border border-line bg-surface/88 px-[18px] py-4 backdrop-blur-sm">
+          <strong className="font-display block text-2xl tracking-tight">
+            {boards.length}
+          </strong>
+          <span className="text-[0.85rem] text-paper-muted">Boards</span>
         </div>
       </div>
 
@@ -47,11 +49,17 @@ export function OverviewPage({
         <EmptyState message="No designs discovered in this project." />
       ) : (
         <>
-          <div class="section-heading">
-            <h2>Library</h2>
-            {boards.length > 0 ? <a href={boardsPath()}>Browse boards →</a> : null}
+          <div className="mb-3.5 flex items-baseline justify-between gap-4">
+            <h2 className="font-display m-0 text-[1.05rem] tracking-tight">
+              Library
+            </h2>
+            {boards.length > 0 ? (
+              <a href={boardsPath()} className="text-[0.85rem] text-accent-text">
+                Browse boards →
+              </a>
+            ) : null}
           </div>
-          <div class="design-grid">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
             {designs.map((design) => {
               const first = design.variants[0];
               return (

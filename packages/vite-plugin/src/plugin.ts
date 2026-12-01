@@ -1,7 +1,9 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import type { Plugin } from "vite";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import type { Plugin, PluginOption } from "vite";
 
 import { loadMotifProject } from "./api.ts";
 import { createMotifApiMiddleware } from "./middleware.ts";
@@ -93,22 +95,19 @@ export function motifPlugin(options: MotifPluginOptions = {}): Plugin {
   };
 }
 
-export function preactPlugin(): Plugin {
-  return {
-    name: "motif-preact",
-    config() {
-      return {
-        esbuild: {
-          jsx: "automatic",
-          jsxImportSource: "preact",
-        },
-        resolve: {
-          alias: {
-            react: "preact/compat",
-            "react-dom": "preact/compat",
-          },
-        },
-      };
-    },
-  };
+/**
+ * React 19 + Tailwind v4 gallery toolchain.
+ * Does not alias `react` → `preact/compat` — host React designs stay isolated.
+ */
+export function reactPlugin(): PluginOption[] {
+  return [react(), tailwindcss()];
+}
+
+/**
+ * @deprecated Removed in Motif v0.3 (ADR 0001). Callers must migrate to {@link reactPlugin}.
+ */
+export function preactPlugin(): never {
+  throw new Error(
+    "preactPlugin() was removed. Use reactPlugin() — Motif gallery is React 19 (docs/adr/0001-react-19.md).",
+  );
 }

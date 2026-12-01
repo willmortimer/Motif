@@ -14,6 +14,7 @@ export {
 } from "./server.ts";
 export {
   motifPlugin,
+  reactPlugin,
   preactPlugin,
   resolveGalleryRoot,
   type MotifPluginOptions,
