@@ -1,5 +1,7 @@
 export { canonicalJson } from "./canonical-json.ts";
 export { sha256Hex } from "./sha256-hex.ts";
+export { revisionHash } from "./revision.ts";
+export type { RevisionHashInput } from "./revision.ts";
 export {
   schemaVersionLiteral,
   PointSchema,
@@ -9,6 +11,9 @@ export {
   GeometryDocumentSchema,
   ArtifactRefSchema,
   DesignRevisionSchema,
+  DiagnosticSchema,
+  ResolvedDesignRevisionSchema,
+  DesignRenderOutputSchema,
   RenderProfileSchema,
   MotifOperationSchema,
   OperationRequestSchema,
@@ -33,6 +38,9 @@ export type {
   GeometryDocument,
   ArtifactRef,
   DesignRevision,
+  Diagnostic,
+  ResolvedDesignRevision,
+  DesignRenderOutput,
   RenderProfile,
   MotifOperation,
   OperationRequest,

@@ -11,7 +11,9 @@ from motif_server.contracts import (
     ArtifactRef,
     ConstructionGraph,
     ConstructionNode,
+    DesignRenderOutput,
     DesignRevision,
+    Diagnostic,
     EvaluationRecord,
     ExportManifest,
     GeometryBounds,
@@ -29,8 +31,10 @@ from motif_server.contracts import (
     Point,
     ReferenceAsset,
     RenderProfile,
+    ResolvedDesignRevision,
     StudyDefinition,
     canonical_json,
+    revision_hash,
     sha256_hex,
 )
 
@@ -40,7 +44,9 @@ MODEL_BY_CONTRACT: dict[str, Any] = {
     "ArtifactRef": ArtifactRef,
     "ConstructionGraph": ConstructionGraph,
     "ConstructionNode": ConstructionNode,
+    "DesignRenderOutput": DesignRenderOutput,
     "DesignRevision": DesignRevision,
+    "Diagnostic": Diagnostic,
     "EvaluationRecord": EvaluationRecord,
     "ExportManifest": ExportManifest,
     "GeometryBounds": GeometryBounds,
@@ -53,6 +59,7 @@ MODEL_BY_CONTRACT: dict[str, Any] = {
     "OperationRequest": OperationRequest,
     "ReferenceAsset": ReferenceAsset,
     "RenderProfile": RenderProfile,
+    "ResolvedDesignRevision": ResolvedDesignRevision,
     "StudyDefinition": StudyDefinition,
 }
 
@@ -92,3 +99,24 @@ def test_protocol_fixture(fixture_path: Path) -> None:
     if expected_hash != "UNSET":
         digest = sha256_hex(canonical_json(payload))
         assert digest == expected_hash
+
+
+def test_revision_hash_stability() -> None:
+    base = {
+        "schemaVersion": 1,
+        "projectId": "demo",
+        "designId": "mark",
+        "variantId": "default",
+        "sourceDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+        "dependencyDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "resolvedArgs": {"stroke": 2},
+        "renderProfileId": "svg-default",
+    }
+    assert revision_hash(base) == revision_hash(dict(base))
+    changed = {**base, "resolvedArgs": {"stroke": 3}}
+    assert revision_hash(changed) != revision_hash(base)
+    sourced = {
+        **base,
+        "sourceDigest": "2222222222222222222222222222222222222222222222222222222222222222",
+    }
+    assert revision_hash(sourced) != revision_hash(base)

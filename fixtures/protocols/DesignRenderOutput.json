@@ -1,0 +1,25 @@
+{
+  "contract": "DesignRenderOutput",
+  "expectedHash": "d4e345195863b0572142b2a57d3bac30a34b01eda01ee0c0900eb95510c0af3b",
+  "payload": {
+    "schemaVersion": 1,
+    "artwork": {
+      "schemaVersion": 1,
+      "id": "artifact-1",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mediaType": "image/svg+xml",
+      "bytes": 128
+    },
+    "revisionHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "diagnostics": [
+      {
+        "schemaVersion": 1,
+        "severity": "info",
+        "code": "render.ok",
+        "message": "Render completed"
+      }
+    ],
+    "renderer": "svg",
+    "rendererVersion": "0.0.0"
+  }
+}

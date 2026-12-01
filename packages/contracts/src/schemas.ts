@@ -96,6 +96,43 @@ export const DesignRevisionSchema = z
   })
   .strict();
 
+export const DiagnosticSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    severity: z.enum(["info", "warning", "error"]),
+    code: z.string(),
+    message: z.string(),
+  })
+  .strict();
+
+export const ResolvedDesignRevisionSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    projectId: z.string(),
+    designId: z.string(),
+    variantId: z.string(),
+    sourceDigest: z.string(),
+    dependencyDigest: z.string(),
+    resolvedArgs: z.record(z.string(), z.unknown()),
+    renderProfileId: z.string(),
+    revisionHash: z.string(),
+  })
+  .strict();
+
+export const DesignRenderOutputSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    artwork: ArtifactRefSchema,
+    construction: ArtifactRefSchema.optional(),
+    geometry: ArtifactRefSchema.optional(),
+    inspection: ArtifactRefSchema.optional(),
+    revisionHash: z.string(),
+    diagnostics: z.array(DiagnosticSchema),
+    renderer: z.string(),
+    rendererVersion: z.string(),
+  })
+  .strict();
+
 export const RenderProfileSchema = z
   .object({
     schemaVersion: schemaVersionLiteral,
@@ -278,6 +315,9 @@ export type GeometryBounds = z.infer<typeof GeometryBoundsSchema>;
 export type GeometryDocument = z.infer<typeof GeometryDocumentSchema>;
 export type ArtifactRef = z.infer<typeof ArtifactRefSchema>;
 export type DesignRevision = z.infer<typeof DesignRevisionSchema>;
+export type Diagnostic = z.infer<typeof DiagnosticSchema>;
+export type ResolvedDesignRevision = z.infer<typeof ResolvedDesignRevisionSchema>;
+export type DesignRenderOutput = z.infer<typeof DesignRenderOutputSchema>;
 export type RenderProfile = z.infer<typeof RenderProfileSchema>;
 export type MotifOperation = z.infer<typeof MotifOperationSchema>;
 export type OperationRequest = z.infer<typeof OperationRequestSchema>;

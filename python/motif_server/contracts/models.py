@@ -133,6 +133,48 @@ class DesignRevision(_StrictModel):
     args: dict[str, Any]
 
 
+DiagnosticSeverity = Literal["info", "warning", "error"]
+
+
+class Diagnostic(_StrictModel):
+    schemaVersion: SchemaVersion
+    severity: DiagnosticSeverity
+    code: str
+    message: str
+
+
+class ResolvedDesignRevision(_StrictModel):
+    schemaVersion: SchemaVersion
+    projectId: str
+    designId: str
+    variantId: str
+    sourceDigest: str
+    dependencyDigest: str
+    resolvedArgs: dict[str, Any]
+    renderProfileId: str
+    revisionHash: str
+
+
+class DesignRenderOutput(_StrictModel):
+    schemaVersion: SchemaVersion
+    artwork: ArtifactRef
+    construction: ArtifactRef | None = None
+    geometry: ArtifactRef | None = None
+    inspection: ArtifactRef | None = None
+    revisionHash: str
+    diagnostics: list[Diagnostic]
+    renderer: str
+    rendererVersion: str
+
+    def model_dump(self, **kwargs: Any) -> dict[str, Any]:
+        kwargs.setdefault("exclude_none", True)
+        return super().model_dump(**kwargs)
+
+    def model_dump_json(self, **kwargs: Any) -> str:
+        kwargs.setdefault("exclude_none", True)
+        return super().model_dump_json(**kwargs)
+
+
 class RenderProfile(_StrictModel):
     schemaVersion: SchemaVersion
     id: str

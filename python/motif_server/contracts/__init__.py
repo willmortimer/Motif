@@ -7,7 +7,10 @@ from motif_server.contracts.models import (
     ConstructionGraph,
     ConstructionNode,
     CubicSegment,
+    DesignRenderOutput,
     DesignRevision,
+    Diagnostic,
+    DiagnosticSeverity,
     EvaluationArea,
     EvaluationRecord,
     ExportManifest,
@@ -34,9 +37,11 @@ from motif_server.contracts.models import (
     ReferenceAssetKind,
     RenderFormat,
     RenderProfile,
+    ResolvedDesignRevision,
     SchemaVersion,
     StudyDefinition,
 )
+from motif_server.contracts.revision import revision_hash
 
 __all__ = [
     "ArcSegment",
@@ -46,7 +51,10 @@ __all__ = [
     "ConstructionGraph",
     "ConstructionNode",
     "CubicSegment",
+    "DesignRenderOutput",
     "DesignRevision",
+    "Diagnostic",
+    "DiagnosticSeverity",
     "EvaluationArea",
     "EvaluationRecord",
     "ExportManifest",
@@ -73,8 +81,10 @@ __all__ = [
     "ReferenceAssetKind",
     "RenderFormat",
     "RenderProfile",
+    "ResolvedDesignRevision",
     "SchemaVersion",
     "StudyDefinition",
     "canonical_json",
+    "revision_hash",
     "sha256_hex",
 ]

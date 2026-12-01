@@ -1,0 +1,15 @@
+{
+  "contract": "ResolvedDesignRevision",
+  "expectedHash": "0ca660c0dfe90a2552f7dbb1b3975d154532003b2256a0a5dfec46373551f756",
+  "payload": {
+    "schemaVersion": 1,
+    "projectId": "demo",
+    "designId": "mark",
+    "variantId": "default",
+    "sourceDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+    "dependencyDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+    "resolvedArgs": {},
+    "renderProfileId": "svg-default",
+    "revisionHash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}
