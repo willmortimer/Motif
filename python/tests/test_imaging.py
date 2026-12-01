@@ -38,6 +38,24 @@ def _two_color_mark(size: int = 128) -> np.ndarray:
     return image
 
 
+def _ring_with_island(size: int = 128) -> np.ndarray:
+    """Black ring, white hole, black disk island inside the hole."""
+    image = np.full((size, size, 4), 255, dtype=np.uint8)
+    center = (size // 2, size // 2)
+    cv2.circle(image, center, size // 3, (0, 0, 0, 255), thickness=-1)
+    cv2.circle(image, center, size // 6, (255, 255, 255, 255), thickness=-1)
+    cv2.circle(image, center, size // 12, (0, 0, 0, 255), thickness=-1)
+    return image
+
+
+def _off_white_surround(size: int = 128) -> np.ndarray:
+    """Dark mark on an off-white paper-like surround."""
+    # BGRA off-white (~250) that prepare treats as near-white.
+    image = np.full((size, size, 4), (250, 250, 250, 255), dtype=np.uint8)
+    image[40:88, 40:88] = (20, 20, 20, 255)
+    return image
+
+
 def test_monochrome_ring_has_hole_and_mask_artifact(tmp_path: Path) -> None:
     source = tmp_path / "ring.png"
     _write_png(source, _monochrome_ring())
@@ -100,3 +118,63 @@ def test_url_reference_path_rejected(tmp_path: Path) -> None:
     with pytest.raises(ReferenceError) as caught:
         segment_local_file(project, "https://example.com/logo.png")
     assert caught.value.code == "invalid_request"
+
+
+def test_island_parent_is_hole_and_hole_parent_is_outer(tmp_path: Path) -> None:
+    source = tmp_path / "island-ring.png"
+    _write_png(source, _ring_with_island())
+    project = tmp_path / "project"
+    project.mkdir()
+
+    result = segment_local_file(project, source, title="island-ring")
+
+    by_id = {c.id: c for c in result.components}
+    contours_by_id = {c.componentId: c for c in result.scene.contours}
+    islands = [c for c in result.scene.contours if c.role == "island"]
+    holes = [c for c in result.scene.contours if c.role == "hole"]
+    outers = [c for c in result.scene.contours if c.role == "outer"]
+    assert len(outers) >= 1
+    assert len(holes) >= 1
+    assert len(islands) >= 1
+
+    island = islands[0]
+    island_component = by_id[island.componentId]
+    assert island_component.parent is not None
+    hole_component = by_id[island_component.parent]
+    assert contours_by_id[hole_component.id].role == "hole"
+    assert hole_component.parent is not None
+    outer_component = by_id[hole_component.parent]
+    assert contours_by_id[outer_component.id].role == "outer"
+    assert outer_component.parent is None
+
+
+def test_ring_contours_keep_unsmoothed_points(tmp_path: Path) -> None:
+    source = tmp_path / "ring-contours.png"
+    _write_png(source, _monochrome_ring())
+    project = tmp_path / "project"
+    project.mkdir()
+
+    result = segment_local_file(project, source, title="ring-contours")
+
+    ring_contours = [
+        c
+        for c in result.scene.contours
+        if c.role in {"outer", "hole"} and len(c.points) > 4
+    ]
+    assert len(ring_contours) >= 1
+    # CHAIN_APPROX_NONE keeps the full ring path, not a 4-point rectangle.
+    assert all(len(c.points) > 4 for c in ring_contours)
+
+
+def test_off_white_surround_background_uncertain(tmp_path: Path) -> None:
+    source = tmp_path / "off-white.png"
+    _write_png(source, _off_white_surround())
+    project = tmp_path / "project"
+    project.mkdir()
+
+    result = segment_local_file(project, source, title="off-white")
+
+    assert result.scene.background["model"] == "uncertain"
+    alternatives = result.scene.background["alternatives"]
+    assert isinstance(alternatives, list)
+    assert len(alternatives) >= 2

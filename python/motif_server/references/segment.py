@@ -51,7 +51,7 @@ from motif_server.contracts.canonical import canonical_json, sha256_hex
 from motif_server.contracts.models import ArtifactRef, OperationReceipt, ReferenceAsset
 from motif_server.imaging.mask import encode_region_mask_png
 from motif_server.imaging.prepare import prepare_image
-from motif_server.imaging.segment import ComponentRecord, segment_prepared
+from motif_server.imaging.segment import ComponentRecord, SceneRecord, segment_prepared
 from motif_server.persistence.artifacts import publish_object
 from motif_server.references.errors import ReferenceError
 from motif_server.references.import_raster import ImportedReference, import_raster
@@ -64,6 +64,7 @@ class ReferenceSegmentResult:
     maskSha256: str
     reference: ImportedReference
     referenceAsset: ReferenceAsset
+    scene: SceneRecord
 
 
 def run_reference_segment(
@@ -179,6 +180,7 @@ def run_reference_segment(
         maskSha256=mask_published.sha256,
         reference=imported,
         referenceAsset=reference_asset,
+        scene=segmented.scene,
     )
 
 
