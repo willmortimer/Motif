@@ -4,9 +4,14 @@ import type { IdentityDefinition } from "@motif/contracts";
 export interface DefineIdentityInput {
   readonly id: string;
   readonly title: string;
-  /** Responsive mark roles → Motif design selectors (`design/variant`, `tag:…`, etc.). */
-  readonly marks?: Readonly<Record<string, string>>;
-  readonly wordmarks?: Readonly<Record<string, string>>;
+  /**
+   * Mark roles (`primary`, `secondary`, `mono`, `small`) → design selectors.
+   */
+  readonly marks?: Readonly<Partial<Record<import("./roles.ts").MarkRole, string>>>;
+  /** Wordmark roles → design selectors (identity references, not gallery heuristics). */
+  readonly wordmarks?: Readonly<
+    Partial<Record<import("./roles.ts").WordmarkRole, string>>
+  >;
   readonly lockups?: Readonly<Record<string, string>>;
   /** Named palette roles (hex or css colors) stored on the identity contexts map. */
   readonly paletteRoles: Readonly<Record<string, string>>;

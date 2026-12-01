@@ -281,12 +281,18 @@ importers:
       '@motif/project':
         specifier: workspace:*
         version: link:../../packages/project
+      '@motif/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.4
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@24.19.4)(jsdom@26.1.0(canvas@3.2.3))(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15))
 
   examples/showcase:
     dependencies:

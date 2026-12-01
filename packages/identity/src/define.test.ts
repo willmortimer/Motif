@@ -54,4 +54,17 @@ describe("defineIdentity", () => {
       }),
     ).toThrow(/invalid selector/i);
   });
+
+  it("rejects unknown mark roles", () => {
+    expect(() =>
+      defineIdentity({
+        id: "kage",
+        title: "Kage",
+        // @ts-expect-error unknown mark roles are rejected before schema parse
+        marks: { responsive: "kage-mark/mono" },
+        paletteRoles: { foreground: "#fff" },
+        themeAxes: { default: "default", available: ["default"] },
+      }),
+    ).toThrow(/unknown mark role/i);
+  });
 });

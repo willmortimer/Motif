@@ -64,7 +64,16 @@ export interface GalleryIdentity {
   title: string;
   sourcePath: string;
   marks: Record<string, string>;
+  wordmarks: Record<string, string>;
   contexts: Record<string, string>;
+  exportProfiles: Record<string, string>;
+}
+
+export interface GalleryFont {
+  family: string;
+  source: string;
+  weight?: string | number;
+  style?: string;
 }
 
 export interface DesignsResponse {
@@ -72,6 +81,7 @@ export interface DesignsResponse {
   designs: GalleryDesign[];
   boards: GalleryBoard[];
   identities: GalleryIdentity[];
+  fonts: GalleryFont[];
   /** Present when the designs API includes project references. */
   references?: readonly GalleryReference[];
 }

@@ -142,7 +142,12 @@ function useDesignsQuery() {
       return {
         ...response,
         boards: response.boards ?? [],
-        identities: response.identities ?? [],
+        identities: (response.identities ?? []).map((identity) => ({
+          ...identity,
+          wordmarks: identity.wordmarks ?? {},
+          exportProfiles: identity.exportProfiles ?? {},
+        })),
+        fonts: response.fonts ?? [],
       };
     },
   });
@@ -439,7 +444,11 @@ function TypographyRoute() {
   return (
     <>
       <MotifBridgeHost data={data} currentItem={null} />
-      <TypographyPage designs={data.designs} />
+      <TypographyPage
+        designs={data.designs}
+        identities={data.identities}
+        fonts={data.fonts}
+      />
     </>
   );
 }
@@ -453,7 +462,7 @@ function ExportsRoute() {
   return (
     <>
       <MotifBridgeHost data={data} currentItem={null} />
-      <ExportsPage />
+      <ExportsPage identities={data.identities} />
     </>
   );
 }

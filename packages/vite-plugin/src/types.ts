@@ -25,7 +25,16 @@ export interface GalleryIdentitySummary {
   title: string;
   sourcePath: string;
   marks: Record<string, string>;
+  wordmarks: Record<string, string>;
   contexts: Record<string, string>;
+  exportProfiles: Record<string, string>;
+}
+
+export interface GalleryFontSummary {
+  family: string;
+  source: string;
+  weight?: string | number;
+  style?: string;
 }
 
 export interface DesignsApiResponse {
@@ -33,6 +42,7 @@ export interface DesignsApiResponse {
   designs: GalleryDesignSummary[];
   boards: GalleryBoardSummary[];
   identities: GalleryIdentitySummary[];
+  fonts: GalleryFontSummary[];
 }
 
 export interface RenderApiMeta {

@@ -19,10 +19,15 @@ export default defineDesign({
   args: {
     ink: { type: "color", default: "#111111" },
     paper: { type: "color", default: "#F7F4EC" },
+    surface: {
+      type: "boolean",
+      default: false,
+    },
   },
   render(ctx) {
     const ink = String(ctx.args.ink);
     const paper = String(ctx.args.paper);
+    const surface = Boolean(ctx.args.surface);
     const cx = 128;
     const cy = 128;
     const outer = 96;
@@ -41,12 +46,19 @@ export default defineDesign({
         `<path d="M ${cx} ${cy} L ${x0.toFixed(3)} ${y0.toFixed(3)} A ${outer} ${outer} 0 0 1 ${x1.toFixed(3)} ${y1.toFixed(3)} Z" fill="${ink}"/>`,
       );
     }
+    const backdrop = surface
+      ? `<rect width="256" height="256" fill="${paper}"/>\n  `
+      : "";
+    const hubFill = surface ? paper : "none";
+    const wedgeMarkup = surface
+      ? wedges.join("\n  ")
+      : `<defs><mask id="kage-hub"><rect width="256" height="256" fill="#fff"/><circle cx="${cx}" cy="${cy}" r="${inner}" fill="#000"/></mask></defs>\n  <g mask="url(#kage-hub)">\n  ${wedges.join("\n  ")}\n  </g>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Kage seal">
-  <rect width="256" height="256" fill="${paper}"/>
-  <circle cx="${cx}" cy="${cy}" r="${outer}" fill="none" stroke="${ink}" stroke-width="10"/>
-  ${wedges.join("\n  ")}
-  <circle cx="${cx}" cy="${cy}" r="${inner}" fill="${paper}" stroke="${ink}" stroke-width="6"/>
-</svg>`;
+  ${backdrop}<circle cx="${cx}" cy="${cy}" r="${outer}" fill="none" stroke="${ink}" stroke-width="10"/>
+  ${wedgeMarkup}
+  <circle cx="${cx}" cy="${cy}" r="${inner}" fill="${hubFill}" stroke="${ink}" stroke-width="6"/>
+</svg>
+`;
   },
 });
 
@@ -55,6 +67,14 @@ export const Default = defineVariant({
   title: "Default ink",
   status: "featured",
   args: {},
+});
+
+export const Presentation = defineVariant({
+  id: "presentation",
+  title: "Paper presentation",
+  status: "candidate",
+  tags: ["board", "presentation"],
+  args: { surface: true },
 });
 
 export const Midnight = defineVariant({

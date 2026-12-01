@@ -5,7 +5,7 @@ export default defineIdentity({
   title: "Kage",
   marks: {
     primary: "hello/Primary",
-    compact: "hello/muted",
+    small: "hello/muted",
   },
   paletteRoles: {
     foreground: "#f5f1e8",

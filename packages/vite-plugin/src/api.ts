@@ -107,16 +107,27 @@ export function buildDesignsResponse(project: MotifProject): DesignsApiResponse 
         title: summary.title,
         sourcePath: summary.sourcePath,
         marks: { ...identity.definition.marks },
+        wordmarks: { ...identity.definition.wordmarks },
         contexts: { ...identity.definition.contexts },
+        exportProfiles: { ...identity.definition.exportProfiles },
       };
     },
   );
+
+  const fonts =
+    project.config.fonts?.map((font) => ({
+      family: font.family,
+      source: font.source,
+      ...(font.weight !== undefined ? { weight: font.weight } : {}),
+      ...(font.style !== undefined ? { style: font.style } : {}),
+    })) ?? [];
 
   return {
     projectRoot: project.root,
     designs,
     boards: buildGalleryBoards(project),
     identities,
+    fonts,
   };
 }
 

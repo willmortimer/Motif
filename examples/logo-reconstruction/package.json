@@ -7,6 +7,7 @@
   "scripts": {
     "motif": "motif",
     "list": "motif list --json",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
@@ -14,8 +15,10 @@
   },
   "devDependencies": {
     "@motif/project": "workspace:*",
+    "@motif/renderer": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=22"

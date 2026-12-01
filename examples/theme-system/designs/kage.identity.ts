@@ -5,7 +5,7 @@ export default defineIdentity({
   title: "Kage",
   marks: {
     primary: "kage-mark/signal",
-    responsive: "kage-mark/mono",
+    mono: "kage-mark/mono",
   },
   paletteRoles: {
     foreground: "#f5f1e8",
