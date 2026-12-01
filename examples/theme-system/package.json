@@ -1,0 +1,25 @@
+{
+  "name": "@motif/example-theme-system",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Kage identity: selectors, brand theme sheet, and defineBoard pipeline.",
+  "scripts": {
+    "motif": "motif",
+    "list": "motif list --json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/identity": "workspace:*",
+    "@motif/theme": "workspace:*",
+    "motif": "workspace:*"
+  },
+  "devDependencies": {
+    "@motif/project": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

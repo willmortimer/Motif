@@ -15,13 +15,14 @@
   },
   "dependencies": {
     "@motif/core": "workspace:*",
+    "@motif/identity": "workspace:*",
     "jiti": "^2.4.2",
     "tinyglobby": "^0.2.17"
   },
   "devDependencies": {
-    "@types/node": "^22.15.30",
-    "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=22"

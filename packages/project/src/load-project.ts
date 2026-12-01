@@ -6,13 +6,19 @@ import {
 } from "./constants.ts";
 import { discoverBoards, resolveBoardGlobs } from "./discover-boards.ts";
 import { discoverDesigns, resolveDesignGlobs } from "./discover-designs.ts";
+import {
+  discoverIdentities,
+  resolveIdentityGlobs,
+} from "./discover-identities.ts";
 import { emptyConfig, loadConfigFile } from "./load-config.ts";
 import { resolveProjectRoot } from "./resolve-root.ts";
 import type {
   BoardSummary,
   DesignSummary,
+  IdentitySummary,
   LoadedBoard,
   LoadedDesign,
+  LoadedIdentity,
   MotifProject,
   VariantSummary,
 } from "./types.ts";
@@ -21,9 +27,10 @@ export async function loadProject(root?: string): Promise<MotifProject> {
   const { root: projectRoot, configPath } = await resolveProjectRoot(root);
   const config = configPath ? await loadConfigFile(configPath) : emptyConfig();
 
-  const [designs, boards] = await Promise.all([
+  const [designs, boards, identities] = await Promise.all([
     discoverDesigns(projectRoot, resolveDesignGlobs(config.designs)),
     discoverBoards(projectRoot, resolveBoardGlobs(config.boards)),
+    discoverIdentities(projectRoot, resolveIdentityGlobs(config.identities)),
   ]);
 
   const designMap = new Map<string, LoadedDesign>();
@@ -33,6 +40,10 @@ export async function loadProject(root?: string): Promise<MotifProject> {
 
   const boardMap = new Map(
     boards.map((board) => [board.id, board] as const),
+  );
+
+  const identityMap = new Map<string, LoadedIdentity>(
+    identities.map((identity) => [identity.id, identity] as const),
   );
 
   return {
@@ -46,6 +57,7 @@ export async function loadProject(root?: string): Promise<MotifProject> {
     outputDir: path.resolve(projectRoot, DEFAULT_OUTPUT_DIR),
     designs: designMap,
     boards: boardMap,
+    identities: identityMap,
   };
 }
 
@@ -105,4 +117,21 @@ export function getBoard(
   boardId: string,
 ): LoadedBoard | undefined {
   return project.boards.get(boardId);
+}
+
+export function listIdentities(project: MotifProject): IdentitySummary[] {
+  return [...project.identities.values()]
+    .map((identity) => ({
+      id: identity.id,
+      title: identity.title,
+      sourcePath: identity.sourcePath,
+    }))
+    .sort((left, right) => left.id.localeCompare(right.id));
+}
+
+export function getIdentity(
+  project: MotifProject,
+  identityId: string,
+): LoadedIdentity | undefined {
+  return project.identities.get(identityId);
 }

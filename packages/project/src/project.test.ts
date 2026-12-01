@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   getDesign,
+  getIdentity,
   listBoards,
   listDesigns,
+  listIdentities,
   listVariants,
   loadProject,
   resolveSelector,
@@ -57,6 +59,17 @@ describe("loadProject", () => {
         sourcePath: "designs/boards/theme.board.ts",
       },
     ]);
+
+    expect(listIdentities(project)).toEqual([
+      {
+        id: "kage",
+        title: "Kage",
+        sourcePath: "designs/kage.identity.ts",
+      },
+    ]);
+
+    const kage = getIdentity(project, "kage");
+    expect(kage?.definition.marks.primary).toBe("hello/Primary");
   });
 });
 

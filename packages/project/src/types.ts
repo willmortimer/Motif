@@ -6,6 +6,7 @@ import type {
   VariantMatrixDefinition,
   VariantStatus,
 } from "@motif/core";
+import type { IdentityDefinition } from "@motif/identity";
 
 export interface MotifProject {
   readonly root: string;
@@ -15,6 +16,7 @@ export interface MotifProject {
   readonly outputDir: string;
   readonly designs: ReadonlyMap<string, LoadedDesign>;
   readonly boards: ReadonlyMap<string, LoadedBoard>;
+  readonly identities: ReadonlyMap<string, LoadedIdentity>;
 }
 
 export interface LoadedDesign {
@@ -67,6 +69,19 @@ export interface VariantSummary {
 }
 
 export interface BoardSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly sourcePath: string;
+}
+
+export interface LoadedIdentity {
+  readonly id: string;
+  readonly title: string;
+  readonly sourcePath: string;
+  readonly definition: IdentityDefinition;
+}
+
+export interface IdentitySummary {
   readonly id: string;
   readonly title: string;
   readonly sourcePath: string;

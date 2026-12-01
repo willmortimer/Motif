@@ -279,6 +279,7 @@ export interface MotifHostIntegrationConfig {
 export interface MotifConfig {
   designs?: string[];
   boards?: string[];
+  identities?: string[];
   assets?: string[];
   fonts?: MotifFontConfig[];
   gallery?: MotifGalleryConfig;

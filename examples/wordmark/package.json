@@ -1,0 +1,23 @@
+{
+  "name": "@motif/example-wordmark",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Kage wordmark as semantic SVG text; outlines via motif_server.typography.",
+  "scripts": {
+    "motif": "motif",
+    "list": "motif list --json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "motif": "workspace:*"
+  },
+  "devDependencies": {
+    "@motif/project": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

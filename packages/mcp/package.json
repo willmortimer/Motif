@@ -1,7 +1,7 @@
 {
   "name": "@motif/mcp",
   "version": "0.0.0",
-  "description": "Motif MCP server — wraps the Motif CLI service layer for coding agents.",
+  "description": "Motif MCP server — project listing and Motif service observations for coding agents.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -9,21 +9,26 @@
   "bin": {
     "motif-mcp": "./bin/motif-mcp.mjs"
   },
-  "files": ["bin", "src"],
+  "files": [
+    "bin",
+    "src"
+  ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
-    "@motif/cli": "workspace:*",
-    "tsx": "^4.20.3",
-    "zod": "^3.25.28"
+    "@motif/project": "workspace:*",
+    "tsx": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^22.15.30",
-    "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

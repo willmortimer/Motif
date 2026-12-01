@@ -13,5 +13,9 @@ export const DEFAULT_BOARD_GLOBS = [
   "designs/boards/**/*.board.{ts,tsx}",
 ] as const;
 
+export const DEFAULT_IDENTITY_GLOBS = [
+  "designs/**/*.identity.{ts,tsx}",
+] as const;
+
 export const DEFAULT_CACHE_DIR = ".motif/cache";
 export const DEFAULT_OUTPUT_DIR = ".motif/output";
