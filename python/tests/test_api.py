@@ -75,6 +75,43 @@ def test_artifact_route_rejects_non_hex_sha256(tmp_path: Path) -> None:
         assert "hex" in body["error"].lower()
 
 
+def test_list_evaluations_by_subject_id(tmp_path: Path) -> None:
+    app = create_app(project_root=tmp_path, workers=0)
+    engineering = {
+        "schemaVersion": 1,
+        "id": "eval-eng",
+        "subjectId": "revision:abc",
+        "area": "engineering",
+        "gate": True,
+        "summary": "geometry ok",
+    }
+    perceptual = {
+        "schemaVersion": 1,
+        "id": "eval-perc",
+        "subjectId": "revision:abc",
+        "area": "perceptual",
+        "gate": False,
+        "summary": "contrast ok",
+    }
+    other = {
+        "schemaVersion": 1,
+        "id": "eval-other",
+        "subjectId": "revision:def",
+        "area": "creative",
+        "gate": False,
+        "summary": "other subject",
+    }
+    with TestClient(app) as client:
+        for record in (engineering, perceptual, other):
+            created = client.post("/api/v1/evaluations", json=record)
+            assert created.status_code == 201
+        listed = client.get("/api/v1/evaluations", params={"subjectId": "revision:abc"})
+        assert listed.status_code == 200
+        body = listed.json()
+        assert isinstance(body, list)
+        assert [entry["id"] for entry in body] == ["eval-eng", "eval-perc"]
+
+
 def test_evaluation_round_trip(tmp_path: Path) -> None:
     app = create_app(project_root=tmp_path, workers=0)
     record = {

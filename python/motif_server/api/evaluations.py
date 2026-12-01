@@ -11,6 +11,7 @@ from motif_server.contracts.models import EvaluationRecord
 from motif_server.persistence.evaluations import (
     EvaluationNotFoundError,
     get_evaluation,
+    list_evaluations_by_subject,
     put_evaluation,
 )
 
@@ -23,6 +24,11 @@ def build_evaluations_router() -> APIRouter:
         # Critique provider stays off here; records are stored as submitted.
         root = request.app.state.project_root
         return put_evaluation(root, body)
+
+    @router.get("/api/v1/evaluations")
+    def list_evaluations(request: Request, subjectId: str) -> list[dict[str, Any]]:
+        root = request.app.state.project_root
+        return list_evaluations_by_subject(root, subjectId)
 
     @router.get("/api/v1/evaluations/{evaluation_id}")
     def read_evaluation(request: Request, evaluation_id: str) -> dict[str, Any]:

@@ -129,7 +129,11 @@ export function PreviewFrame({
         src={src}
         alt={alt}
         style={imageStyle}
-        className="preview-image max-h-[220px] max-w-full object-contain"
+        className={
+          options.actualSize
+            ? "preview-image"
+            : "preview-image max-h-[220px] max-w-full object-contain"
+        }
         onLoad={onLoad}
       />
     </div>

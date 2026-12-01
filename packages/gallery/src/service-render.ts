@@ -139,6 +139,17 @@ export async function waitForJob(jobId: string, signal?: AbortSignal): Promise<J
   }
 }
 
+export function pickRevisionHashFromJob(job: JobRecord): string | undefined {
+  for (const line of collectJobDiagnostics(job)) {
+    const trimmed = line.trim();
+    const match = /^revisionHash\s+([a-f0-9]{64})$/.exec(trimmed);
+    if (match?.[1] !== undefined) {
+      return match[1];
+    }
+  }
+  return undefined;
+}
+
 export function pickSvgArtifactSha256(job: JobRecord): string | undefined {
   const outputs = job.receipt?.outputs;
   if (!outputs) {

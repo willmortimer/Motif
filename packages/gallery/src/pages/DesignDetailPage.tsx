@@ -23,6 +23,7 @@ import {
   fetchServiceHealth,
   PARAM_RENDER_DEBOUNCE_MS,
   pickConstructionArtifactSha256,
+  pickRevisionHashFromJob,
   pickSvgArtifactSha256,
   submitDesignRender,
   type ServiceHealth,
@@ -86,6 +87,7 @@ export function DesignDetailPage({
   >(undefined);
   const [serviceHealth, setServiceHealth] = useState<ServiceHealth>("unknown");
   const [paramRenderPending, setParamRenderPending] = useState(false);
+  const [revisionHash, setRevisionHash] = useState<string | null>(null);
   const renderGenerationRef = useRef(0);
   const objectUrlRef = useRef<string | undefined>(undefined);
 
@@ -123,6 +125,7 @@ export function DesignDetailPage({
   useEffect(() => {
     setArtworkSrc(staticRenderSrc);
     setRenderConstruction(undefined);
+    setRevisionHash(null);
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = undefined;
@@ -159,7 +162,12 @@ export function DesignDetailPage({
           }
           if (job.state !== "succeeded") {
             setRenderConstruction(undefined);
+            setRevisionHash(null);
             return;
+          }
+          const hash = pickRevisionHashFromJob(job);
+          if (generation === renderGenerationRef.current) {
+            setRevisionHash(hash ?? null);
           }
           const constructionSha = pickConstructionArtifactSha256(job);
           if (constructionSha) {
@@ -370,7 +378,7 @@ export function DesignDetailPage({
               />
             </Tabs.Panel>
             <Tabs.Panel value="evaluate">
-              <EvaluatePanel />
+              <EvaluatePanel selector={selector} revisionHash={revisionHash} />
             </Tabs.Panel>
           </Tabs.Root>
         </aside>

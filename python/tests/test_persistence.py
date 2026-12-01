@@ -28,7 +28,12 @@ from motif_server.persistence.jobs import (
 )
 from motif_server.persistence.jsonutil import canonical_json, sha256_hex
 from motif_server.persistence.layout import database_path
+from motif_server.persistence.evaluations import (
+    list_evaluations_by_subject,
+    put_evaluation,
+)
 from motif_server.persistence.legacy import migrate_legacy_cache
+from motif_server.contracts.models import EvaluationRecord
 
 PYTHON_ROOT = Path(__file__).resolve().parents[1]
 
@@ -37,6 +42,37 @@ def test_canonical_json_matches_contracts() -> None:
     payload = {"b": 1, "a": {"d": [1, {"z": True}], "c": "x"}}
     assert canonical_json(payload) == contracts_canonical_json(payload)
     assert sha256_hex(canonical_json(payload)) == sha256_hex(contracts_canonical_json(payload))
+
+
+def test_list_evaluations_by_subject_filters(tmp_path: Path) -> None:
+    put_evaluation(
+        tmp_path,
+        EvaluationRecord.model_validate(
+            {
+                "schemaVersion": 1,
+                "id": "a",
+                "subjectId": "revision:111",
+                "area": "engineering",
+                "gate": False,
+                "summary": "one",
+            }
+        ),
+    )
+    put_evaluation(
+        tmp_path,
+        EvaluationRecord.model_validate(
+            {
+                "schemaVersion": 1,
+                "id": "b",
+                "subjectId": "revision:222",
+                "area": "perceptual",
+                "gate": False,
+                "summary": "two",
+            }
+        ),
+    )
+    matches = list_evaluations_by_subject(tmp_path, "revision:111")
+    assert [entry["id"] for entry in matches] == ["a"]
 
 
 def test_schema_pragmas_and_foreign_keys(tmp_path: Path) -> None:

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Button } from "@motif/ui";
+import { Button, Tabs } from "@motif/ui";
 
 import { parseSelector, renderSvgUrl } from "../api.ts";
 import { ArtboardViewport, defaultViewBox } from "../artboard/index.ts";
@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, Layout } from "../components/Layout.tsx";
 import {
   ActualSizeToggle,
   BackgroundToggle,
+  PreviewFrame,
 } from "../components/PreviewControls.tsx";
 import { comparePath } from "../router.ts";
 import {
@@ -15,6 +16,18 @@ import {
   type CompareChoice,
 } from "../store.ts";
 import type { DesignsResponse, PreviewOptions } from "../types.ts";
+import {
+  COMPARE_LADDER_STEPS,
+  ladderFrameDimensions,
+  ladderLabel,
+} from "./compare-ladder.ts";
+import {
+  findComparePreferenceForPair,
+  formatCompareChoiceLabel,
+  winningSelectorForPreference,
+} from "./compare-preferences.ts";
+
+type CompareLayoutMode = "split" | "overlay";
 
 interface ComparePageProps {
   left: string | null;
@@ -68,6 +81,60 @@ function variantOptions(data: DesignsResponse): string[] {
   return selectors;
 }
 
+interface CompareLadderColumnProps {
+  label: string;
+  selector: string;
+  src: string;
+  nativeWidth: number;
+  nativeHeight: number;
+  preview: PreviewOptions;
+}
+
+function CompareLadderColumn({
+  label,
+  selector,
+  src,
+  nativeWidth,
+  nativeHeight,
+  preview,
+}: CompareLadderColumnProps) {
+  const ladderPreview = useMemo(
+    () => ({ ...preview, actualSize: true as const }),
+    [preview],
+  );
+  return (
+    <section className="grid gap-2">
+      <h3 className="m-0 text-[0.85rem] font-medium text-paper">{label}</h3>
+      <p className="m-0 text-[0.8rem] text-paper-muted">
+        <code>{selector}</code>
+      </p>
+      <div className="grid gap-3">
+        {COMPARE_LADDER_STEPS.map((step) => {
+          const { width, height } = ladderFrameDimensions(
+            nativeWidth,
+            nativeHeight,
+            step,
+          );
+          return (
+            <div key={`${selector}-${step}`} className="grid gap-1">
+              <span className="text-[0.75rem] text-paper-faint uppercase tracking-wide">
+                {ladderLabel(step)}
+              </span>
+              <PreviewFrame
+                src={src}
+                alt={`${selector} at ${ladderLabel(step)}`}
+                width={width}
+                height={height}
+                options={ladderPreview}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function ComparePage({
   left,
   right,
@@ -81,7 +148,7 @@ export function ComparePage({
   const [draftRight, setDraftRight] = useState(
     right ?? options[1] ?? options[0] ?? "",
   );
-  const [onionSkin, setOnionSkin] = useState(false);
+  const [layoutMode, setLayoutMode] = useState<CompareLayoutMode>("split");
   const [preferenceChoice, setPreferenceChoice] = useState<CompareChoice>("left");
   const recordComparePreference = useGalleryViewport(
     (state) => state.recordComparePreference,
@@ -171,7 +238,7 @@ export function ComparePage({
 
   const leftSrc = renderSvgUrl(leftTarget.designId, leftTarget.variantId);
   const rightSrc = renderSvgUrl(rightTarget.designId, rightTarget.variantId);
-  const lastRecorded = recorded.at(-1);
+  const pairPreference = findComparePreferenceForPair(recorded, left, right);
 
   return (
     <Layout
@@ -195,14 +262,19 @@ export function ComparePage({
               onPreviewChange({ ...preview, actualSize })
             }
           />
-          <label className="flex items-center gap-2 text-[0.875rem] text-paper-muted">
-            <input
-              type="checkbox"
-              checked={onionSkin}
-              onChange={(event) => setOnionSkin(event.currentTarget.checked)}
-            />
-            Onion-skin (right on left)
-          </label>
+          <Tabs.Root
+            value={layoutMode}
+            onValueChange={(value) => {
+              if (value === "split" || value === "overlay") {
+                setLayoutMode(value);
+              }
+            }}
+          >
+            <Tabs.List aria-label="Compare layout">
+              <Tabs.Tab value="split">Side by side</Tabs.Tab>
+              <Tabs.Tab value="overlay">Overlay</Tabs.Tab>
+            </Tabs.List>
+          </Tabs.Root>
         </div>
       }
     >
@@ -273,18 +345,33 @@ export function ComparePage({
         </Button>
       </div>
 
-      {lastRecorded &&
-      lastRecorded.left === left &&
-      lastRecorded.right === right ? (
-        <p className="mb-3 text-[0.875rem] text-paper-muted">
-          Last preference:{" "}
-          <strong>{lastRecorded.choice === "left" ? left : right}</strong>
-        </p>
-      ) : null}
+      <div
+        className="mb-4 rounded-[14px] border border-line bg-surface px-4 py-3"
+        role="status"
+      >
+        {pairPreference ? (
+          <p className="m-0 text-[0.875rem] text-paper-muted">
+            Recorded winner for this pair:{" "}
+            <strong className="text-paper">
+              {winningSelectorForPreference(pairPreference)}
+            </strong>{" "}
+            <span className="text-paper-faint">
+              ({formatCompareChoiceLabel(pairPreference.choice)} was chosen)
+            </span>
+          </p>
+        ) : (
+          <p className="m-0 text-[0.875rem] text-paper-muted">
+            No preference recorded for this pair yet. Neither side is marked as
+            the winner until you record a choice.
+          </p>
+        )}
+      </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        <section className="grid gap-2">
-          <h2 className="m-0 text-base">{leftTarget.title}</h2>
+      {layoutMode === "overlay" ? (
+        <section className="mb-6 grid gap-2">
+          <h2 className="m-0 text-base">
+            Overlay — right on left ({leftTarget.title} vs {rightTarget.title})
+          </h2>
           <ArtboardViewport
             src={leftSrc}
             alt={left}
@@ -292,29 +379,68 @@ export function ComparePage({
             pixelHeight={leftTarget.height}
             viewBox={leftTarget.viewBox}
             options={preview}
-            {...(onionSkin
-              ? { overlaySrc: rightSrc, overlayOpacity: 0.45 }
-              : {})}
+            overlaySrc={rightSrc}
+            overlayOpacity={0.45}
           />
-          <p className="m-0 text-[0.875rem] text-paper-muted">
-            <code>{left}</code>
-          </p>
         </section>
-        <section className="grid gap-2">
-          <h2 className="m-0 text-base">{rightTarget.title}</h2>
-          <ArtboardViewport
+      ) : (
+        <div className="mb-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <section className="grid gap-2">
+            <h2 className="m-0 text-base">{leftTarget.title}</h2>
+            <ArtboardViewport
+              src={leftSrc}
+              alt={left}
+              pixelWidth={leftTarget.width}
+              pixelHeight={leftTarget.height}
+              viewBox={leftTarget.viewBox}
+              options={preview}
+            />
+            <p className="m-0 text-[0.875rem] text-paper-muted">
+              <code>{left}</code>
+            </p>
+          </section>
+          <section className="grid gap-2">
+            <h2 className="m-0 text-base">{rightTarget.title}</h2>
+            <ArtboardViewport
+              src={rightSrc}
+              alt={right}
+              pixelWidth={rightTarget.width}
+              pixelHeight={rightTarget.height}
+              viewBox={rightTarget.viewBox}
+              options={preview}
+            />
+            <p className="m-0 text-[0.875rem] text-paper-muted">
+              <code>{right}</code>
+            </p>
+          </section>
+        </div>
+      )}
+
+      <section className="grid gap-3">
+        <h2 className="m-0 text-base">Actual-size ladder</h2>
+        <p className="m-0 text-[0.85rem] text-paper-muted">
+          Each revision at 16px, 32px, and native canvas size using the
+          actual-size preview.
+        </p>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <CompareLadderColumn
+            label="Left revision"
+            selector={left}
+            src={leftSrc}
+            nativeWidth={leftTarget.width}
+            nativeHeight={leftTarget.height}
+            preview={preview}
+          />
+          <CompareLadderColumn
+            label="Right revision"
+            selector={right}
             src={rightSrc}
-            alt={right}
-            pixelWidth={rightTarget.width}
-            pixelHeight={rightTarget.height}
-            viewBox={rightTarget.viewBox}
-            options={preview}
+            nativeWidth={rightTarget.width}
+            nativeHeight={rightTarget.height}
+            preview={preview}
           />
-          <p className="m-0 text-[0.875rem] text-paper-muted">
-            <code>{right}</code>
-          </p>
-        </section>
-      </div>
+        </div>
+      </section>
     </Layout>
   );
 }

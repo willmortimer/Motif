@@ -78,6 +78,42 @@ def put_evaluation(project_root: Any, record: EvaluationRecord) -> dict[str, Any
     return found
 
 
+def list_evaluations_by_subject(
+    project_root: Any, subject_id: str
+) -> list[dict[str, Any]]:
+    """Return stored evaluation records for a subject, oldest first."""
+    root = resolve_project_root(project_root)
+    conn = open_project(root)
+    try:
+        rows = conn.execute(
+            """
+            SELECT record_json
+            FROM evaluations
+            WHERE subject_id = ?
+            ORDER BY created_at ASC, id ASC
+            """,
+            (subject_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    records: list[dict[str, Any]] = []
+    for row in rows:
+        try:
+            payload = json.loads(str(row["record_json"]))
+        except json.JSONDecodeError as exc:
+            raise PersistenceError(
+                "evaluation record is corrupt",
+                "protocol",
+            ) from exc
+        if not isinstance(payload, dict):
+            raise PersistenceError(
+                "evaluation record is not an object",
+                "protocol",
+            )
+        records.append(EvaluationRecord.model_validate(payload).model_dump(mode="json"))
+    return records
+
+
 def get_evaluation(project_root: Any, evaluation_id: str) -> dict[str, Any] | None:
     root = resolve_project_root(project_root)
     conn = open_project(root)
