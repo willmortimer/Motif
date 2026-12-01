@@ -1,0 +1,28 @@
+{
+  "name": "@motif/exporter",
+  "version": "0.0.0",
+  "description": "Export manifest helpers and SVGO profile selection. Never overwrites source inputs.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/renderer": "workspace:*",
+    "@motif/svg-document": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

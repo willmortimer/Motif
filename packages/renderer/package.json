@@ -15,14 +15,25 @@
   },
   "dependencies": {
     "@motif/core": "workspace:*",
+    "@motif/svg-document": "workspace:*",
     "@resvg/resvg-js": "^2.6.2",
-    "canvas": "^3.1.0",
-    "sharp": "^0.35.3"
+    "sharp": "catalog:",
+    "svgo": "^4.0.0"
+  },
+  "peerDependencies": {
+    "@motif/adapter-canvas": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@motif/adapter-canvas": {
+      "optional": true
+    }
   },
   "devDependencies": {
-    "@types/node": "^22.15.30",
-    "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "@motif/adapter-canvas": "workspace:*",
+    "@motif/geometry": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=22"

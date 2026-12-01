@@ -24,9 +24,12 @@ export {
 } from "./adapt-storybook-csf.ts";
 export {
   renderCanvas2dDesign,
+  renderDesign,
   runCanvas2dDraw,
   type Canvas2dDrawFn,
-} from "./canvas-2d.ts";
+  type RenderDesignOptions,
+  type RenderDesignResult,
+} from "./render-design.ts";
 export { normalizePng, type NormalizeRasterResult } from "./normalize-raster.ts";
 export {
   resolveDesignRenderContext,
@@ -79,9 +82,29 @@ export {
 } from "./inspect-raster.ts";
 export {
   optimizeSvg,
+  optimizeSvgDetailed,
+  SVG_OPTIMIZE_PROFILES,
+  PRODUCTION_SVG_PROFILES,
+  isSvgOptimizeProfile,
+  svgoConfigForProfile,
   type OptimizeSvgOptions,
+  type OptimizeSvgResult,
   type SvgExportMode,
+  type SvgOptimizeProfile,
 } from "./optimize-svg.ts";
+export {
+  assertProductionOptimizeSafe,
+  compareOptimizedPixels,
+  type OptimizeEquivalenceResult,
+} from "./optimize-equivalence.ts";
+export {
+  embedSymbol,
+  namespaceIds,
+  toMonochrome,
+  type EmbedPolicy,
+  type EmbedSymbolOptions,
+  type Rect,
+} from "./compose.ts";
 export { encodeIco, type IcoPngEntry } from "./ico.ts";
 export {
   encodeIcns,
@@ -142,11 +165,6 @@ export {
   type RecipeExportOptions,
 } from "./export.ts";
 export {
-  renderDesign,
-  type RenderDesignOptions,
-  type RenderDesignResult,
-} from "./render-design.ts";
-export {
   validateArtifact,
   validateSvg,
   type ValidateArtifactInput,
@@ -161,3 +179,11 @@ export {
   serializeVNode,
   type VNode,
 } from "./vnode.ts";
+export {
+  findMotifSvgRepoRoot,
+  motifSvgRender,
+  motifSvgVersion,
+  resolveMotifSvgBinary,
+  type MotifSvgRenderResult,
+  type MotifSvgVersion,
+} from "./motif-svg.ts";

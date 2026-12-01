@@ -254,7 +254,7 @@ export function exportFaviconBundle(options: RecipeExportOptions): RecipeBundle 
     options.background,
   );
   const faviconSvg = optimizeSvg(sizedMarkSvg(options.svg, 32, "transparent"), {
-    mode: "production",
+    profile: "favicon",
   });
   const files: ExportFile[] = [
     {

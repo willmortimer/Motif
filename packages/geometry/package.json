@@ -1,0 +1,27 @@
+{
+  "name": "@motif/geometry",
+  "version": "0.0.0",
+  "description": "Portable path geometry, transforms, boolean ops, and construction graphs.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "paper-jsdom": "^0.12.18"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

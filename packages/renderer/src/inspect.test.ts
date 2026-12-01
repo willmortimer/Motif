@@ -52,8 +52,8 @@ describe("optimizeSvg", () => {
   });
 
   it("preserves comments in editable mode", () => {
-    const dirty = `<svg><!-- note --><rect/></svg>`;
-    expect(optimizeSvg(dirty, { mode: "editable" })).toContain("<!-- note -->");
+    const dirty = `<svg xmlns="http://www.w3.org/2000/svg"><!-- note --><rect width="1" height="1"/></svg>`;
+    expect(optimizeSvg(dirty, { mode: "editable" })).toContain("<!--note-->");
   });
 });
 

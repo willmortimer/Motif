@@ -1,10 +1,15 @@
 {
   "name": "@motif/adapter-canvas",
   "version": "0.0.0",
-  "description": "Motif Canvas 2D adapter (thin facade over @motif/renderer).",
+  "description": "Motif Canvas 2D adapter. node-canvas lives on the ./draw subpath.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./draw": {
+      "types": "./src/draw.d.ts",
+      "require": "./src/draw.cjs",
+      "default": "./src/draw.cjs"
+    }
   },
   "files": [
     "src"
@@ -15,12 +20,13 @@
   },
   "dependencies": {
     "@motif/core": "workspace:*",
-    "@motif/renderer": "workspace:*"
+    "@motif/renderer": "workspace:*",
+    "canvas": "^3.1.0"
   },
   "devDependencies": {
-    "@types/node": "^22.15.30",
-    "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=22"

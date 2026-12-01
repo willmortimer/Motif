@@ -1,3 +1,5 @@
+import { toMonochrome } from "../compose.ts";
+
 /** Shared SVG string helpers for board composers. */
 
 export function escapeXml(value: string): string {
@@ -52,22 +54,19 @@ export function readSvgSize(svg: string): { width: number; height: number } {
 /**
  * Wrap mark SVG as a scaled/translated group inside a board.
  * Source geometry is assumed in its native width×height space.
+ * Prefer `embedSymbol` from `compose.ts` for viewBox-aware policies.
  */
 export function markGroup(
   svg: string,
   options: { x: number; y: number; size: number; monochrome?: string },
 ): string {
-  const { width, height } = readSvgSize(svg);
+  const source =
+    options.monochrome !== undefined
+      ? toMonochrome(svg, options.monochrome)
+      : svg;
+  const { width, height } = readSvgSize(source);
   const scale = options.size / Math.max(width, height);
-  let inner = svgInnerContent(svg);
-
-  if (options.monochrome !== undefined) {
-    const color = escapeXml(options.monochrome);
-    inner = inner
-      .replace(/\bfill\s*=\s*(?:"[^"]*"|'[^']*')/gi, `fill="${color}"`)
-      .replace(/\bstroke\s*=\s*(?:"[^"]*"|'[^']*')/gi, `stroke="${color}"`);
-  }
-
+  const inner = svgInnerContent(source);
   return `<g transform="translate(${options.x} ${options.y}) scale(${scale})">${inner}</g>`;
 }
 

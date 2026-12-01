@@ -159,7 +159,7 @@ function registerBuiltinAdapters(): void {
     adapt: adaptMjs,
   });
 
-  // Built-in raster routing (engine in @motif/renderer canvas-2d).
+  // Raster routing. The node-canvas engine lives in @motif/adapter-canvas.
   defineAdapter("canvas-2d", {
     outputKind: "raster",
     isSvg: false,

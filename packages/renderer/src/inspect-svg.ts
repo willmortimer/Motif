@@ -115,23 +115,30 @@ function estimateVisualBounds(
     maxY = Math.max(maxY, y + h);
   };
 
-  for (const match of svg.matchAll(
-    /<rect\b[^>]*\bx\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*\by\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*\bwidth\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*\bheight\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
-  )) {
-    expand(
-      Number(match[1] ?? match[2] ?? match[3]),
-      Number(match[4] ?? match[5] ?? match[6]),
-      Number(match[7] ?? match[8] ?? match[9]),
-      Number(match[10] ?? match[11] ?? match[12]),
-    );
+  const attrsOf = (source: string): Record<string, string> => {
+    const attrs: Record<string, string> = {};
+    for (const match of source.matchAll(
+      /\b([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g,
+    )) {
+      const name = match[1];
+      if (!name || attrs[name] !== undefined) {
+        continue;
+      }
+      attrs[name] = match[2] ?? match[3] ?? match[4] ?? "";
+    }
+    return attrs;
+  };
+
+  for (const match of svg.matchAll(/<rect\b([^>]*?)\/?>/gi)) {
+    const attrs = attrsOf(match[1] ?? "");
+    expand(Number(attrs.x ?? 0), Number(attrs.y ?? 0), Number(attrs.width), Number(attrs.height));
   }
 
-  for (const match of svg.matchAll(
-    /<circle\b[^>]*\bcx\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*\bcy\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*\br\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
-  )) {
-    const cx = Number(match[1] ?? match[2] ?? match[3]);
-    const cy = Number(match[4] ?? match[5] ?? match[6]);
-    const r = Number(match[7] ?? match[8] ?? match[9]);
+  for (const match of svg.matchAll(/<circle\b([^>]*?)\/?>/gi)) {
+    const attrs = attrsOf(match[1] ?? "");
+    const cx = Number(attrs.cx ?? 0);
+    const cy = Number(attrs.cy ?? 0);
+    const r = Number(attrs.r);
     expand(cx - r, cy - r, r * 2, r * 2);
   }
 
