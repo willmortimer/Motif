@@ -32,6 +32,34 @@ def bounds_from_points(points: list[Point]) -> dict[str, float]:
     }
 
 
+def _circle_segments(center: Point, radius: float) -> list[dict[str, Any]]:
+    """Two SVG half-arcs closing a full circle."""
+    r = abs(float(radius))
+    cx, cy = float(center[0]), float(center[1])
+    right: Point = (cx + r, cy)
+    left: Point = (cx - r, cy)
+    return [
+        {"type": "move", "to": [right[0], right[1]]},
+        {
+            "type": "arc",
+            "radii": [r, r],
+            "rotation": 0.0,
+            "largeArc": False,
+            "sweep": True,
+            "to": [left[0], left[1]],
+        },
+        {
+            "type": "arc",
+            "radii": [r, r],
+            "rotation": 0.0,
+            "largeArc": False,
+            "sweep": True,
+            "to": [right[0], right[1]],
+        },
+        {"type": "close"},
+    ]
+
+
 def circle_document(
     doc_id: str,
     *,
@@ -42,37 +70,98 @@ def circle_document(
     """Full circle as two SVG arcs (same construction as @motif/geometry)."""
     r = abs(float(radius))
     cx, cy = float(center[0]), float(center[1])
-    right: Point = (cx + r, cy)
-    left: Point = (cx - r, cy)
     path = {
         "id": path_id or f"{doc_id}:circle",
         "fillRule": "nonzero",
-        "segments": [
-            {"type": "move", "to": [right[0], right[1]]},
-            {
-                "type": "arc",
-                "radii": [r, r],
-                "rotation": 0.0,
-                "largeArc": False,
-                "sweep": True,
-                "to": [left[0], left[1]],
-            },
-            {
-                "type": "arc",
-                "radii": [r, r],
-                "rotation": 0.0,
-                "largeArc": False,
-                "sweep": True,
-                "to": [right[0], right[1]],
-            },
-            {"type": "close"},
-        ],
+        "segments": _circle_segments(center, r),
     }
     return {
         "schemaVersion": 1,
         "id": doc_id,
         "paths": [path],
         "bounds": {"x": cx - r, "y": cy - r, "width": 2 * r, "height": 2 * r},
+    }
+
+
+def annulus_document(
+    doc_id: str,
+    *,
+    center: Point,
+    outer_radius: float,
+    inner_radius: float,
+    path_id: str | None = None,
+) -> dict[str, Any]:
+    """Ring: outer circle minus hole via evenodd (not a filled disk)."""
+    outer = abs(float(outer_radius))
+    inner = abs(float(inner_radius))
+    cx, cy = float(center[0]), float(center[1])
+    segments = _circle_segments(center, outer) + _circle_segments(center, inner)
+    path = {
+        "id": path_id or f"{doc_id}:annulus",
+        "fillRule": "evenodd",
+        "segments": segments,
+    }
+    return {
+        "schemaVersion": 1,
+        "id": doc_id,
+        "paths": [path],
+        "bounds": {
+            "x": cx - outer,
+            "y": cy - outer,
+            "width": 2 * outer,
+            "height": 2 * outer,
+        },
+    }
+
+
+def composition_document(
+    doc_id: str,
+    *,
+    filled: list[tuple[Point, float]],
+    holes: list[tuple[Point, float]],
+    islands: list[tuple[Point, float]],
+) -> dict[str, Any]:
+    """Compose outer fills, holes (evenodd), and island primitives."""
+    paths: list[dict[str, Any]] = []
+    extent_points: list[Point] = []
+
+    if filled or holes:
+        segments: list[dict[str, Any]] = []
+        for center, radius in filled:
+            segments.extend(_circle_segments(center, radius))
+            r = abs(float(radius))
+            cx, cy = float(center[0]), float(center[1])
+            extent_points.extend([(cx - r, cy - r), (cx + r, cy + r)])
+        for center, radius in holes:
+            segments.extend(_circle_segments(center, radius))
+            r = abs(float(radius))
+            cx, cy = float(center[0]), float(center[1])
+            extent_points.extend([(cx - r, cy - r), (cx + r, cy + r)])
+        paths.append(
+            {
+                "id": f"{doc_id}:shell",
+                "fillRule": "evenodd" if holes else "nonzero",
+                "segments": segments,
+            }
+        )
+
+    for index, (center, radius) in enumerate(islands):
+        r = abs(float(radius))
+        cx, cy = float(center[0]), float(center[1])
+        extent_points.extend([(cx - r, cy - r), (cx + r, cy + r)])
+        paths.append(
+            {
+                "id": f"{doc_id}:island#{index}",
+                "fillRule": "nonzero",
+                "segments": _circle_segments(center, r),
+            }
+        )
+
+    return {
+        "schemaVersion": 1,
+        "id": doc_id,
+        "paths": paths,
+        "bounds": bounds_from_points(extent_points),
     }
 
 

@@ -1,13 +1,25 @@
-"""Regularized fitting pipeline over contours / component masks."""
+"""Regularized fitting pipeline over contours / component masks.
+
+Fits each meaningful scene contour (outer, hole, island). A ring is an
+annulus (circle + hole), not a filled disk; islands are separate primitives.
+Concentric circles share one center parameter.
+"""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
-import cv2
 import numpy as np
 
-from motif_server.fitting.models import FitCandidate, FitReport
+from motif_server.fitting.geometry_emit import composition_document
+from motif_server.fitting.models import (
+    CONCENTRIC_CENTER_TOLERANCE,
+    Certainty,
+    FitCandidate,
+    FitReport,
+    selection_loss,
+)
 from motif_server.fitting.primitives import (
     fit_arc_from_points,
     fit_circle_from_points,
@@ -17,114 +29,147 @@ from motif_server.fitting.primitives import (
 )
 from motif_server.fitting.sectors import fit_joint_sectors
 from motif_server.imaging.prepare import PreparedImage, prepare_image
+from motif_server.imaging.segment import SceneRecord, segment_prepared
 
 
 def fit_prepared(
     prepared: PreparedImage,
     *,
     allow_exact: bool | None = None,
+    use_symmetry: bool = False,
     force_multi_candidate: bool = False,
 ) -> FitReport:
-    """Fit primitives from a prepared foreground mask.
+    """Fit primitives from a prepared foreground mask and its scene contours.
 
-    When ``force_multi_candidate`` is true (noisy fixtures), certainty never
-    claims ``exact`` and at least two hypotheses are retained when possible.
+    ``force_multi_candidate`` is accepted for call-site compatibility but does
+    not invent placeholder candidates. One defensible hypothesis may be the
+    entire report; uncertainty is recorded via residual/certainty/selectionLoss.
     """
+    del force_multi_candidate  # no synthetic second-candidate behavior
     diagnostics: list[str] = [
         f"size={prepared.width}x{prepared.height}",
         f"background={prepared.background_mode}",
         prepared.color_space_note,
     ]
     if allow_exact is None:
-        allow_exact = not force_multi_candidate
+        allow_exact = True
 
     fg = prepared.foreground.astype(np.uint8) * 255
     if not np.any(fg):
-        return FitReport(candidates=[], diagnostics=diagnostics + ["empty_foreground"])
+        return FitReport(
+            candidates=[],
+            diagnostics=diagnostics + ["empty_foreground"],
+            selectionLoss=None,
+        )
 
-    contours, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    contours = sorted(contours, key=cv2.contourArea, reverse=True)
-    diagnostics.append(f"externalContours={len(contours)}")
+    segmented = segment_prepared(prepared)
+    scene = segmented.scene
+    diagnostics.append(f"sceneContours={len(scene.contours)}")
+    diagnostics.append(
+        "roles="
+        + ",".join(
+            f"{role}:{sum(1 for c in scene.contours if c.role == role)}"
+            for role in ("outer", "hole", "island")
+        )
+    )
 
     candidates: list[FitCandidate] = []
 
-    # Primary contour set for global shape fits.
-    if contours:
-        primary = contours[0]
-        pts = primary.reshape(-1, 2)
-        circle = fit_circle_from_points(pts, candidate_id="fit-circle", allow_exact=allow_exact)
-        if circle is not None:
-            candidates.append(circle)
-        ellipse = fit_ellipse_from_points(pts, candidate_id="fit-ellipse", allow_exact=allow_exact)
-        if ellipse is not None:
-            candidates.append(ellipse)
-        polygon = fit_polygon_from_contour(
-            primary, candidate_id="fit-polygon", allow_exact=allow_exact
-        )
-        if polygon is not None:
-            candidates.append(polygon)
-        arc = fit_arc_from_points(pts, candidate_id="fit-arc", allow_exact=allow_exact)
-        if arc is not None:
-            candidates.append(arc)
-        if len(pts) >= 2:
-            line = fit_line_from_points(pts, candidate_id="fit-line", allow_exact=allow_exact)
-            if line is not None and line.confidence > 0.5:
-                candidates.append(line)
+    composition = _fit_scene_composition(
+        scene,
+        allow_exact=allow_exact,
+        use_symmetry=use_symmetry,
+    )
+    if composition is not None:
+        candidates.append(composition)
 
-    # Joint rotational sectors over the full foreground.
+    # Alternate single-contour hypotheses on each meaningful contour.
+    for contour in scene.contours:
+        if contour.role not in {"outer", "hole", "island"}:
+            continue
+        if len(contour.points) < 5:
+            continue
+        pts = np.asarray(contour.points, dtype=np.float64)
+        opencv_contour = pts.reshape(-1, 1, 2).astype(np.float32)
+        prefix = f"fit-{contour.role}-{contour.componentId}"
+        for fitted in _primitive_hypotheses(
+            pts,
+            opencv_contour,
+            prefix=prefix,
+            allow_exact=allow_exact,
+        ):
+            candidates.append(
+                _with_selection_loss(
+                    fitted,
+                    scene=scene,
+                    hypothesized_holes=1 if contour.role == "hole" else 0,
+                    hypothesized_islands=1 if contour.role == "island" else 0,
+                    hypothesized_outers=1 if contour.role == "outer" else 0,
+                    use_symmetry=use_symmetry,
+                    complexity=_complexity_for_kind(fitted.kind),
+                )
+            )
+
+    # Joint rotational sectors over the full foreground (when applicable).
     sectors = fit_joint_sectors(
         fg,
         candidate_id="fit-sectors",
         allow_exact=allow_exact,
     )
     if sectors is not None:
-        candidates.append(sectors)
-
-    # Extra sector hypotheses for common N when noisy / ambiguous.
-    if force_multi_candidate or (sectors is not None and sectors.confidence < 0.85):
-        for n in (4, 5, 6, 8):
-            alt = fit_joint_sectors(
-                fg,
-                candidate_id=f"fit-sectors-n{n}",
-                expected_count=n,
-                allow_exact=False,
+        candidates.append(
+            _with_selection_loss(
+                sectors,
+                scene=scene,
+                hypothesized_holes=0,
+                hypothesized_islands=0,
+                hypothesized_outers=1,
+                use_symmetry=use_symmetry,
+                complexity=float(sectors.parameters.get("sectorCount", 1)) * 0.5,
             )
-            if alt is not None:
-                candidates.append(alt)
+        )
+        if sectors.confidence < 0.85:
+            for n in (4, 5, 6, 8):
+                alt = fit_joint_sectors(
+                    fg,
+                    candidate_id=f"fit-sectors-n{n}",
+                    expected_count=n,
+                    allow_exact=False,
+                )
+                if alt is not None:
+                    candidates.append(
+                        _with_selection_loss(
+                            alt,
+                            scene=scene,
+                            hypothesized_holes=0,
+                            hypothesized_islands=0,
+                            hypothesized_outers=1,
+                            use_symmetry=use_symmetry,
+                            complexity=float(n) * 0.5,
+                        )
+                    )
 
     ranked = _rank_and_dedupe(candidates)
-    if force_multi_candidate:
-        ranked = [
-            c
-            if c.certainty != "exact"
-            else FitCandidate(
-                id=c.id,
-                kind=c.kind,
-                parameters=c.parameters,
-                residual=c.residual,
-                confidence=c.confidence,
-                certainty="tolerance",
-                geometry=c.geometry,
-            )
-            for c in ranked
-        ]
-        if len(ranked) < 2:
-            # Guarantee a second hypothesis for noisy fixtures.
-            ranked = _ensure_second_candidate(ranked, fg, allow_exact=False)
-
     diagnostics.append(f"candidates={len(ranked)}")
-    return FitReport(candidates=ranked, diagnostics=diagnostics)
+    report_loss = ranked[0].selectionLoss if ranked else None
+    return FitReport(
+        candidates=ranked,
+        diagnostics=diagnostics,
+        selectionLoss=report_loss,
+    )
 
 
 def fit_bgra(
     bgra: np.ndarray,
     *,
     has_icc_profile: bool = False,
+    use_symmetry: bool = False,
     force_multi_candidate: bool = False,
 ) -> FitReport:
     prepared = prepare_image(bgra, has_icc_profile=has_icc_profile)
     return fit_prepared(
         prepared,
+        use_symmetry=use_symmetry,
         force_multi_candidate=force_multi_candidate,
     )
 
@@ -141,10 +186,249 @@ def fit_report_best_geometry(report: FitReport) -> dict[str, Any]:
     return best.geometry
 
 
+def _primitive_hypotheses(
+    pts: np.ndarray,
+    opencv_contour: np.ndarray,
+    *,
+    prefix: str,
+    allow_exact: bool,
+) -> list[FitCandidate]:
+    out: list[FitCandidate] = []
+    circle = fit_circle_from_points(pts, candidate_id=f"{prefix}-circle", allow_exact=allow_exact)
+    if circle is not None:
+        out.append(circle)
+    ellipse = fit_ellipse_from_points(
+        pts, candidate_id=f"{prefix}-ellipse", allow_exact=allow_exact
+    )
+    if ellipse is not None:
+        out.append(ellipse)
+    polygon = fit_polygon_from_contour(
+        opencv_contour, candidate_id=f"{prefix}-polygon", allow_exact=allow_exact
+    )
+    if polygon is not None:
+        out.append(polygon)
+    arc = fit_arc_from_points(pts, candidate_id=f"{prefix}-arc", allow_exact=allow_exact)
+    if arc is not None:
+        out.append(arc)
+    if len(pts) >= 2:
+        line = fit_line_from_points(pts, candidate_id=f"{prefix}-line", allow_exact=allow_exact)
+        if line is not None and line.confidence > 0.5:
+            out.append(line)
+    return out
+
+
+def _fit_scene_composition(
+    scene: SceneRecord,
+    *,
+    allow_exact: bool,
+    use_symmetry: bool,
+) -> FitCandidate | None:
+    """Fit outer / hole / island contours into one composition hypothesis."""
+    meaningful = [c for c in scene.contours if c.role in {"outer", "hole", "island"}]
+    if not meaningful:
+        return None
+
+    fitted_parts: list[dict[str, Any]] = []
+    residuals: list[float] = []
+    for contour in meaningful:
+        if len(contour.points) < 5:
+            continue
+        pts = np.asarray(contour.points, dtype=np.float64)
+        circle = fit_circle_from_points(
+            pts,
+            candidate_id=f"part-{contour.componentId}",
+            allow_exact=allow_exact,
+        )
+        if circle is None:
+            continue
+        center = circle.parameters["center"]
+        radius = float(circle.parameters["radius"])
+        fitted_parts.append(
+            {
+                "componentId": contour.componentId,
+                "role": contour.role,
+                "kind": "circle",
+                "center": [float(center[0]), float(center[1])],
+                "radius": radius,
+            }
+        )
+        residuals.append(circle.residual)
+
+    if not fitted_parts:
+        return None
+
+    shared_center = _share_concentric_centers(fitted_parts)
+    hole_count = sum(1 for p in fitted_parts if p["role"] == "hole")
+    island_count = sum(1 for p in fitted_parts if p["role"] == "island")
+    outer_count = sum(1 for p in fitted_parts if p["role"] == "outer")
+
+    filled = [
+        ((float(p["center"][0]), float(p["center"][1])), float(p["radius"]))
+        for p in fitted_parts
+        if p["role"] == "outer"
+    ]
+    holes = [
+        ((float(p["center"][0]), float(p["center"][1])), float(p["radius"]))
+        for p in fitted_parts
+        if p["role"] == "hole"
+    ]
+    islands = [
+        ((float(p["center"][0]), float(p["center"][1])), float(p["radius"]))
+        for p in fitted_parts
+        if p["role"] == "island"
+    ]
+    geometry = composition_document(
+        "fit-composition",
+        filled=filled,
+        holes=holes,
+        islands=islands,
+    )
+
+    residual = float(np.mean(residuals)) if residuals else 1.0
+    scale = max((float(p["radius"]) for p in fitted_parts), default=1.0)
+    fidelity = residual / max(scale, 1e-6)
+    # Shared center reduces free parameters relative to independent circles.
+    free_centers = 1.0 if shared_center is not None else float(len(fitted_parts))
+    complexity = free_centers + float(len(fitted_parts))
+    topology = _topology_mismatch(
+        scene,
+        hypothesized_holes=hole_count,
+        hypothesized_islands=island_count,
+        hypothesized_outers=outer_count,
+    )
+    loss = selection_loss(
+        fidelity,
+        max(complexity, 1.0),
+        0.0,
+        float(topology),
+        use_symmetry=use_symmetry,
+    )
+    confidence = float(max(0.0, min(1.0, 1.0 - fidelity)))
+    certainty: Certainty
+    if topology == 0 and fidelity <= 0.005 and allow_exact:
+        certainty = "exact"
+    elif topology == 0 and fidelity <= 0.02:
+        certainty = "tolerance"
+    elif topology == 0:
+        certainty = "inferred"
+    else:
+        certainty = "raster"
+
+    parameters: dict[str, Any] = {
+        "primitives": fitted_parts,
+        "holeCount": hole_count,
+        "islandCount": island_count,
+    }
+    if shared_center is not None:
+        parameters["sharedCenter"] = [shared_center[0], shared_center[1]]
+
+    return FitCandidate(
+        id="fit-composition",
+        kind="composition",
+        parameters=parameters,
+        residual=round(residual, 6),
+        confidence=round(confidence, 6),
+        certainty=certainty,
+        geometry=geometry,
+        selectionLoss=round(loss, 6),
+    )
+
+
+def _share_concentric_centers(parts: list[dict[str, Any]]) -> tuple[float, float] | None:
+    """Collapse near-coincident centers into one shared parameter (by construction)."""
+    if len(parts) < 2:
+        return None
+    centers = np.array([[p["center"][0], p["center"][1]] for p in parts], dtype=np.float64)
+    mean = centers.mean(axis=0)
+    if float(np.max(np.linalg.norm(centers - mean, axis=1))) > CONCENTRIC_CENTER_TOLERANCE:
+        return None
+    shared = (float(mean[0]), float(mean[1]))
+    for part in parts:
+        part["center"] = [shared[0], shared[1]]
+    return shared
+
+
+def _topology_mismatch(
+    scene: SceneRecord,
+    *,
+    hypothesized_holes: int,
+    hypothesized_islands: int,
+    hypothesized_outers: int,
+) -> int:
+    actual_holes = sum(1 for c in scene.contours if c.role == "hole")
+    actual_islands = sum(1 for c in scene.contours if c.role == "island")
+    actual_outers = sum(1 for c in scene.contours if c.role == "outer")
+    return (
+        abs(actual_holes - hypothesized_holes)
+        + abs(actual_islands - hypothesized_islands)
+        + abs(actual_outers - hypothesized_outers)
+    )
+
+
+def _complexity_for_kind(kind: str) -> float:
+    if kind == "circle":
+        return 1.0
+    if kind == "ellipse":
+        return 2.0
+    if kind == "polygon":
+        return 3.0
+    if kind == "arc":
+        return 2.0
+    if kind == "line":
+        return 1.0
+    if kind == "sectors":
+        return 4.0
+    return 2.0
+
+
+def _with_selection_loss(
+    candidate: FitCandidate,
+    *,
+    scene: SceneRecord,
+    hypothesized_holes: int,
+    hypothesized_islands: int,
+    hypothesized_outers: int,
+    use_symmetry: bool,
+    complexity: float,
+) -> FitCandidate:
+    scale = _scale_for_candidate(candidate)
+    fidelity = candidate.residual / max(scale, 1e-6)
+    # A lone filled outer on a scene that has holes is a topology miss.
+    topology = _topology_mismatch(
+        scene,
+        hypothesized_holes=hypothesized_holes,
+        hypothesized_islands=hypothesized_islands,
+        hypothesized_outers=hypothesized_outers,
+    )
+    loss = selection_loss(
+        fidelity,
+        complexity,
+        0.0,
+        float(topology),
+        use_symmetry=use_symmetry,
+    )
+    return replace(candidate, selectionLoss=round(loss, 6))
+
+
+def _scale_for_candidate(candidate: FitCandidate) -> float:
+    params = candidate.parameters
+    if "radius" in params:
+        return float(params["radius"])
+    if "radii" in params:
+        radii = params["radii"]
+        return float(max(radii[0], radii[1]))
+    if "vertices" in params:
+        return max(float(len(params["vertices"])), 1.0)
+    return 1.0
+
+
 def _rank_and_dedupe(candidates: list[FitCandidate]) -> list[FitCandidate]:
     seen: set[str] = set()
     unique: list[FitCandidate] = []
-    for candidate in sorted(candidates, key=lambda c: (-c.confidence, c.residual)):
+    for candidate in sorted(
+        candidates,
+        key=lambda c: (c.selectionLoss, c.residual, -c.confidence),
+    ):
         key = f"{candidate.kind}:{_param_fingerprint(candidate)}"
         if key in seen:
             continue
@@ -155,6 +439,11 @@ def _rank_and_dedupe(candidates: list[FitCandidate]) -> list[FitCandidate]:
 
 def _param_fingerprint(candidate: FitCandidate) -> str:
     params = candidate.parameters
+    if candidate.kind == "composition":
+        holes = params.get("holeCount", 0)
+        islands = params.get("islandCount", 0)
+        shared = params.get("sharedCenter")
+        return f"h={holes}:i={islands}:shared={shared is not None}"
     if candidate.kind == "circle":
         return f"r={round(float(params['radius']), 1)}"
     if candidate.kind == "sectors":
@@ -165,49 +454,3 @@ def _param_fingerprint(candidate: FitCandidate) -> str:
         radii = params.get("radii", [0, 0])
         return f"rx={round(float(radii[0]), 1)}:ry={round(float(radii[1]), 1)}"
     return candidate.id
-
-
-def _ensure_second_candidate(
-    ranked: list[FitCandidate],
-    foreground: np.ndarray,
-    *,
-    allow_exact: bool,
-) -> list[FitCandidate]:
-    existing_kinds = {c.kind for c in ranked}
-    contours, _ = cv2.findContours(
-        foreground.astype(np.uint8),
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE,
-    )
-    if contours and "polygon" not in existing_kinds:
-        poly = fit_polygon_from_contour(
-            max(contours, key=cv2.contourArea),
-            candidate_id="fit-polygon-fallback",
-            allow_exact=allow_exact,
-        )
-        if poly is not None:
-            ranked = ranked + [poly]
-    if len(ranked) < 2 and "circle" not in existing_kinds and contours:
-        circle = fit_circle_from_points(
-            max(contours, key=cv2.contourArea).reshape(-1, 2),
-            candidate_id="fit-circle-fallback",
-            allow_exact=allow_exact,
-        )
-        if circle is not None:
-            ranked = ranked + [circle]
-    if len(ranked) < 2:
-        # Synthetic low-confidence placeholder so noisy fixtures still expose alternatives.
-        from motif_server.fitting.geometry_emit import empty_document
-
-        ranked = ranked + [
-            FitCandidate(
-                id="fit-raster-fallback",
-                kind="raster",
-                parameters={},
-                residual=1.0,
-                confidence=0.1,
-                certainty="raster",
-                geometry=empty_document("fit-raster-fallback"),
-            )
-        ]
-    return _rank_and_dedupe(ranked)
