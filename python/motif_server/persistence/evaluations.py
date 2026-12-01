@@ -23,7 +23,7 @@ def put_evaluation(project_root: Any, record: EvaluationRecord) -> dict[str, Any
     """Insert or replace a validated EvaluationRecord. Critique is not invoked."""
     root = resolve_project_root(project_root)
     now = utc_now()
-    payload = record.model_dump(mode="json")
+    payload = record.model_dump(mode="json", exclude_none=True)
     record_json = canonical_json(payload)
     conn = open_project(root)
     try:

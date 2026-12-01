@@ -11,12 +11,17 @@ import { GuideLine, Ruler, ViewportFrame } from "@motif/ui";
 
 import type { PreviewOptions } from "../types.ts";
 import { useGalleryViewport } from "../store.ts";
+import {
+  ArtboardViewportContext,
+  type ArtboardViewportContextValue,
+} from "./ArtboardViewportContext.tsx";
 import { ArtboardAnchor } from "./ArtboardAnchor.tsx";
 import { previewBackgroundStyle, previewSurfaceClass } from "./background.ts";
 import { buildRulerTicks } from "./ruler-ticks.ts";
 import {
   fitModeFromPreview,
   resolveViewportTransform,
+  worldRectToScreen,
   zoomAtScreenPoint,
 } from "./transform.ts";
 import type { ViewBox, WorldRect } from "./types.ts";
@@ -27,8 +32,12 @@ const VIEWPORT_MIN_HEIGHT = 320;
 
 export interface ArtboardOverlayAnchor {
   readonly id: string;
-  readonly worldX: number;
-  readonly worldY: number;
+  readonly worldX?: number;
+  readonly worldY?: number;
+  readonly worldRect?: WorldRect;
+  readonly dimmed?: boolean;
+  /** When true, overlay points accept pointer events (e.g. parameter handles). */
+  readonly interactive?: boolean;
   readonly node?: ReactNode;
 }
 
@@ -201,6 +210,9 @@ export function ArtboardViewport({
       if (event.button !== 0) {
         return;
       }
+      if (event.target instanceof Element && event.target.closest("[data-parameter-handle]")) {
+        return;
+      }
       dragRef.current = {
         pointerId: event.pointerId,
         startX: event.clientX,
@@ -238,7 +250,14 @@ export function ArtboardViewport({
   const surfaceStyle = previewBackgroundStyle(options);
   const surfaceClass = previewSurfaceClass(options.background);
 
+  const viewportContext = useMemo((): ArtboardViewportContextValue => ({
+    transform,
+    viewBox,
+    getViewportRoot: () => rootRef.current,
+  }), [transform, viewBox]);
+
   return (
+    <ArtboardViewportContext.Provider value={viewportContext}>
     <ViewportFrame
       {...(className !== undefined ? { className } : {})}
       style={{ minHeight: VIEWPORT_MIN_HEIGHT, ...surfaceStyle }}
@@ -329,21 +348,57 @@ export function ArtboardViewport({
             }}
           />
         ) : null}
-        {overlays.map((overlay) => (
-          <ArtboardAnchor
-            key={overlay.id}
-            worldX={overlay.worldX}
-            worldY={overlay.worldY}
-            transform={transform}
-            viewBox={viewBox}
-          >
-            {overlay.node ?? (
-              <span className="block h-2 w-2 rounded-full border border-paper bg-accent" />
-            )}
-          </ArtboardAnchor>
-        ))}
+        {overlays.map((overlay) => {
+          const dimClass = overlay.dimmed ? "opacity-25" : undefined;
+          if (overlay.worldRect) {
+            const screen = worldRectToScreen(overlay.worldRect, transform, viewBox);
+            return (
+              <div
+                key={overlay.id}
+                className={[
+                  "pointer-events-none absolute z-30",
+                  dimClass,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                style={{
+                  left: screen.minX,
+                  top: screen.minY,
+                  width: screen.width,
+                  height: screen.height,
+                }}
+              >
+                {overlay.node ?? (
+                  <span className="box-border block h-full w-full rounded border-2 border-accent bg-accent/10" />
+                )}
+              </div>
+            );
+          }
+          if (
+            typeof overlay.worldX !== "number" ||
+            typeof overlay.worldY !== "number"
+          ) {
+            return null;
+          }
+          return (
+            <ArtboardAnchor
+              key={overlay.id}
+              worldX={overlay.worldX}
+              worldY={overlay.worldY}
+              transform={transform}
+              viewBox={viewBox}
+              interactive={overlay.interactive === true}
+              {...(dimClass !== undefined ? { className: dimClass } : {})}
+            >
+              {overlay.node ?? (
+                <span className="block h-2 w-2 rounded-full border border-paper bg-accent" />
+              )}
+            </ArtboardAnchor>
+          );
+        })}
       </div>
     </ViewportFrame>
+    </ArtboardViewportContext.Provider>
   );
 }
 

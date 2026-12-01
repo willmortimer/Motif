@@ -10,6 +10,7 @@ export interface ArtboardAnchorProps {
   viewBox: ViewBox;
   children?: ReactNode;
   className?: string;
+  interactive?: boolean;
 }
 
 export function ArtboardAnchor({
@@ -19,12 +20,13 @@ export function ArtboardAnchor({
   viewBox,
   children,
   className,
+  interactive = false,
 }: ArtboardAnchorProps) {
   const screen = worldToScreen(worldX, worldY, transform, viewBox);
   return (
     <div
       className={[
-        "pointer-events-none absolute z-30",
+        interactive ? "pointer-events-auto absolute z-40" : "pointer-events-none absolute z-30",
         typeof className === "string" ? className : undefined,
       ]
         .filter(Boolean)

@@ -1,0 +1,23 @@
+{
+  "contract": "RelationshipHypothesisDocument",
+  "expectedHash": "558497677048a11f0426ba555ff91d465cb267f1b578e6506ed1a36b679ae20d",
+  "payload": {
+    "schemaVersion": 1,
+    "hypotheses": [
+      {
+        "schemaVersion": 1,
+        "id": "radial-sectors",
+        "kind": "repetition",
+        "participants": [
+          "sector"
+        ],
+        "parameters": {
+          "count": 6,
+          "rotation": 60
+        },
+        "residual": 0.2,
+        "adopted": false
+      }
+    ]
+  }
+}

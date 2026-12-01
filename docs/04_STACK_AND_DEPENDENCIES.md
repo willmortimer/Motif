@@ -70,7 +70,15 @@ Vite is the correct foundation because Motif needs:
 
 Motif should use Vite as an embedded service rather than scaffold a normal application into every repository.
 
-## Current stack (v0.3C)
+## Current stack (v0.4)
+
+**Supported.** TypeScript packages, pnpm in this repo, Vite, React 19 gallery, Python service (`uv`), and Rust `motif-svg` on resvg 0.50. The native binary serves `render`, `batch`, and `resolved`. MCP stays on `@modelcontextprotocol/sdk` `^1.12.1`. The service database is SQLite. Python fitting uses NumPy, OpenCV, and SciPy `least_squares` (`scipy>=1.14`). Wordmarks use fontTools. The gallery stays on React 19.
+
+**Experimental.** VTracer faithful tracing and OpenCV fitting remain in the reconstruction service. Synthetic fixtures cover them. On textured generated rasters they follow grain instead of recovering an editable mark. Optical studies measure stored PNGs; the HTTP route does not embed a Node render worker.
+
+**Absent.** Skia, Kurbo, a differentiable renderer, a long-lived raster daemon, a pen tool, a model provider, and MCP SDK v2.
+
+## Previous stack note (v0.3C)
 
 **Supported.** TypeScript packages, pnpm in this repo, Vite, React 19 gallery, Python service (`uv`), and Rust `motif-svg` on resvg 0.50. The native binary serves `render`, `batch`, and `resolved`. MCP stays on `@modelcontextprotocol/sdk` `^1.12.1`. The service database is SQLite, including compare preferences.
 

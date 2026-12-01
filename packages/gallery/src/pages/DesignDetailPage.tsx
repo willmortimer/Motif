@@ -20,6 +20,7 @@ import {
 } from "../design-workspace/geometry-overlays.ts";
 import { InspectPanel } from "../design-workspace/InspectPanel.tsx";
 import { exposedArgs, resolvedArgs } from "../design-workspace/args.ts";
+import { buildParameterHandleOverlays } from "../design-workspace/parameter-handle-overlays.tsx";
 import { designPath, renderPath } from "../router.ts";
 import {
   buildDesignRenderRequest,
@@ -71,15 +72,22 @@ export function DesignDetailPage({
   const selectedNodeId = useGalleryViewport(
     (state) => state.selectedConstructionNodeId,
   );
+  const constructionIsolated = useGalleryViewport(
+    (state) => state.constructionIsolated,
+  );
   const selector = buildSelector(design.id, variantId);
   const argOverrides = useGalleryViewport((state) =>
     state.argOverridesBySelector[selector],
   );
 
-  const renderArgs = useMemo(() => {
-    const base = exposedArgs(design, variant);
-    return resolvedArgs(base, argOverrides);
-  }, [design, variant, argOverrides]);
+  const baseArgs = useMemo(
+    () => exposedArgs(design, variant),
+    [design, variant],
+  );
+  const renderArgs = useMemo(
+    () => resolvedArgs(baseArgs, argOverrides),
+    [baseArgs, argOverrides],
+  );
 
   const staticRenderSrc = useMemo(
     () => renderSvgUrl(design.id, variantId),
@@ -281,29 +289,60 @@ export function DesignDetailPage({
     [inspectionGeometry],
   );
 
+  const dimNonSelectedOverlays =
+    workspaceTab === "construct" && constructionIsolated && Boolean(selectedNodeId);
+
   const overlays: readonly ArtboardOverlayAnchor[] = useMemo(() => {
     const anchors: ArtboardOverlayAnchor[] = [
       {
         id: "viewbox-origin",
         worldX: viewBox[0],
         worldY: viewBox[1],
+        ...(dimNonSelectedOverlays ? { dimmed: true } : {}),
       },
     ];
     if (selectedNode?.bounds) {
       const { x, y, width, height } = selectedNode.bounds;
       anchors.push({
-        id: `construction-${selectedNode.id}`,
-        worldX: x + width / 2,
-        worldY: y + height / 2,
+        id: `construction-highlight-${selectedNode.id}`,
+        worldRect: {
+          minX: x,
+          minY: y,
+          width,
+          height,
+        },
         node: (
-          <span className="block h-2.5 w-2.5 rounded-full border-2 border-accent bg-paper shadow-sm" />
+          <span className="box-border block h-full w-full rounded border-2 border-accent bg-accent/15 shadow-sm ring-1 ring-accent/60" />
         ),
       });
     }
     // Anchors/extrema from inspectSvg / motif-svg resolved — already root user space.
-    anchors.push(...overlaysFromInspectionGeometry(inspectionGeometry));
+    anchors.push(
+      ...overlaysFromInspectionGeometry(inspectionGeometry).map((overlay) => ({
+        ...overlay,
+        ...(dimNonSelectedOverlays ? { dimmed: true } : {}),
+      })),
+    );
+    anchors.push(
+      ...buildParameterHandleOverlays({
+        workspaceTab,
+        selector,
+        selectedNode,
+        baseArgs,
+        resolvedArgs: renderArgs,
+      }),
+    );
     return anchors;
-  }, [inspectionGeometry, selectedNode, viewBox]);
+  }, [
+    baseArgs,
+    dimNonSelectedOverlays,
+    inspectionGeometry,
+    renderArgs,
+    selectedNode,
+    selector,
+    viewBox,
+    workspaceTab,
+  ]);
 
   const showServiceUnavailable =
     hasParamOverrides && serviceHealth === "unavailable";
@@ -402,7 +441,12 @@ export function DesignDetailPage({
               <DesignMetadataPanel design={design} variantId={variantId} />
             </Tabs.Panel>
             <Tabs.Panel value="construct">
-              <ConstructPanel construction={renderConstruction} />
+              <ConstructPanel
+                construction={renderConstruction}
+                design={design}
+                variant={variant}
+                variantId={variantId}
+              />
             </Tabs.Panel>
             <Tabs.Panel value="inspect">
               <InspectPanel

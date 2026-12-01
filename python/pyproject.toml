@@ -10,6 +10,7 @@ dependencies = [
   "opencv-python-headless>=4.10",
   "vtracer>=0.6",
   "fonttools>=4.55",
+  "scipy>=1.14",
 ]
 
 [project.optional-dependencies]

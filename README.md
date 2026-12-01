@@ -2,9 +2,19 @@
 
 Repository-local, agent-native visual design harness for brand identity and code-authored graphics — Storybook-shaped comparison, inspection, and export, built for coding agents first and humans second.
 
+## v0.4 capability status
+
+v0.4 adds a creative-intelligence layer on the v0.3C service. It ranks geometric hypotheses, records unadopted relationships, measures stored rasters, and gives the gallery construction, identity, and type workspaces. It does not add a pen tool or a model provider, and it does not change the one-project binding.
+
+**Supported.** `reference.segment-fit` splits one contour into ordered spans and ranks `line`, `circular-arc`, `ellipse-arc`, `quadratic`, and `cubic` hypotheses. SciPy `least_squares` can refit concentric circles onto one shared center. `relationship.infer` and the study receipt store concentric, symmetry, spacing, and repetition hypotheses with `adopted: false`; `study.adopt` still requires an explicit destination. Visual comparison records mask IoU, Chamfer, Hausdorff, component and hole deltas, alpha and color difference, and SSIM. A regression comparison can fail; an identity comparison records the same change without calling it a failed regression. Advisory optical measurements come from a stored PNG. An optical study publishes one render per stop when the caller supplies a PNG render callback. The gallery construction tab can isolate or hide a node, list guides, draft numeric parameters with undo, and drag a handle for a declared `radius` parameter. The identity page shows mark, wordmark, lockup, theme, small, and mono, a 16–64 preview ladder, a client hardware-safe SVG check, and a comparison of two roles in the same project. Wordmark spacing applies a pair offset to one glyph, measures contour gaps, samples variable axes only when `fvar` exists, and aligns a lockup to cap height and ink bounds.
+
+**Experimental.** The HTTP optical study returns `render_callback_required` unless `MOTIF_OPTICAL_RENDER_STUB=1`. It does not call the Node `design.render` worker. The hardware-safe check reads SVG attributes in the browser; it does not rasterize a 16px survival test. The three textured concepts in `fixtures/reconstruction/real/` stay rejected.
+
+**Absent.** A pen tool, a model provider, Skia, Kurbo, a long-lived raster daemon, and a second project root. v0.4 does not replace React, FastAPI, SQLite, native resvg, OpenCV, or Paper.js.
+
 ## v0.3C capability status
 
-v0.3C closes the production gaps left after v0.3B. It does not add optical refinement or a richer geometry engine. Those stay out of this release.
+v0.3C closes the production gaps left after v0.3B. Optical refinement and the richer geometry layer arrived in v0.4.
 
 **Supported.** A design revision hashes the project, the design, the variant, transitive local sources, assets, resolved arguments, seed, time, and frame. A render identity hashes that revision plus the full profile, font-file hashes, and output parameters. Renaming a profile id does not keep old pixels valid. `artifact.qualify` loads stored bytes, checks the sha256, and fails when a mandatory measurement is missing. Caller-supplied symmetry or artwork claims are not evidence. `inspect` measures stored bytes. `evaluate` stays preferences, perceptual notes, and submitted critique. `board.render`, `study.render-board`, `recipe.preview`, `recipe.export`, `identity.qualify`, and `identity.export` are service operations. Identity export publishes the approved mark, wordmark, lockup, theme, and small/mono roles. Native `motif-svg` (resvg 0.50) rasters one SVG or a batch in one process, and inspection overlays use its resolved coordinates. The service is bound to its registered project and loopback host. Compare preferences persist on the service. Three generated concepts live under `fixtures/reconstruction/real/`.
 

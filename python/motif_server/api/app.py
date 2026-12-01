@@ -32,6 +32,9 @@ from motif_server.api.boards import build_boards_router
 from motif_server.api.preferences import build_preferences_router
 from motif_server.api.qualify import build_qualify_router
 from motif_server.api.recipes import build_recipes_router
+from motif_server.api.compare import build_compare_router
+from motif_server.api.optical import build_optical_router
+from motif_server.api.segment_fit import build_segment_fit_router
 from motif_server.api.runner import JobRunner
 from motif_server.api.studies import (
     StudyReceiptNotFoundError,
@@ -240,6 +243,9 @@ def create_app(
     app.include_router(build_preferences_router())
     app.include_router(build_boards_router())
     app.include_router(build_recipes_router())
+    app.include_router(build_segment_fit_router())
+    app.include_router(build_optical_router())
+    app.include_router(build_compare_router())
 
     return app
 

@@ -1,0 +1,15 @@
+{
+  "contract": "ConstructionDraft",
+  "expectedHash": "c7be1a266b6acb7f1cb0714e65c3b6cb47f35d291d07f7e1581abaed9e091778",
+  "payload": {
+    "schemaVersion": 1,
+    "designId": "mark",
+    "variantId": "default",
+    "stack": [
+      {
+        "weight": 8
+      }
+    ],
+    "index": 0
+  }
+}

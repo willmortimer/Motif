@@ -11,10 +11,13 @@ export interface GalleryConstructionNode {
   readonly id: string;
   readonly label: string;
   readonly bounds?: GalleryConstructionNodeBounds;
+  /** Numeric construction parameters when present on the service graph. */
+  readonly parameters?: Readonly<Record<string, number>>;
 }
 
 export interface GalleryConstructionGraph {
   readonly nodes: readonly GalleryConstructionNode[];
+  readonly relationships?: readonly string[];
 }
 
 export interface GalleryVariant {

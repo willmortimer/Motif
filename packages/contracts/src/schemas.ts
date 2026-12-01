@@ -169,6 +169,11 @@ export const MotifOperationSchema = z.enum([
   "study.render-board",
   "recipe.preview",
   "recipe.export",
+  "reference.segment-fit",
+  "relationship.infer",
+  "optical.measure",
+  "optical.study",
+  "evaluation.compare",
 ]);
 
 export const OperationRequestSchema = z
@@ -267,14 +272,196 @@ export const StudyDefinitionSchema = z
   })
   .strict();
 
+export const ComparisonPurposeSchema = z.enum(["regression", "identity"]);
+
 export const EvaluationRecordSchema = z
   .object({
     schemaVersion: schemaVersionLiteral,
     id: z.string(),
     subjectId: z.string(),
-    area: z.enum(["engineering", "perceptual", "creative"]),
+    area: z.enum(["engineering", "perceptual", "creative", "fidelity", "comparative"]),
     gate: z.boolean(),
     summary: z.string(),
+    purpose: ComparisonPurposeSchema.optional(),
+  })
+  .strict();
+
+export const SpanKindSchema = z.enum([
+  "line",
+  "circular-arc",
+  "ellipse-arc",
+  "quadratic",
+  "cubic",
+]);
+
+export const SpanHypothesisSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    kind: SpanKindSchema,
+    parameters: z.record(z.string(), z.unknown()),
+    residual: z.number(),
+    parameterCount: z.number().int().nonnegative(),
+    selectionLoss: z.number(),
+    certainty: MeasurementCertaintySchema,
+  })
+  .strict();
+
+export const SegmentSpanSchema = z
+  .object({
+    id: z.string(),
+    start: z.number(),
+    end: z.number(),
+    hypotheses: z.array(SpanHypothesisSchema).min(1),
+  })
+  .strict();
+
+export const SegmentFitReportSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    contourId: z.string(),
+    spans: z.array(SegmentSpanSchema),
+    diagnostics: z.array(z.string()),
+  })
+  .strict();
+
+export const RelationshipKindSchema = z.enum([
+  "concentric",
+  "equal-thickness",
+  "parallel",
+  "radial-symmetry",
+  "bilateral-symmetry",
+  "tangency",
+  "modular-spacing",
+  "repetition",
+]);
+
+export const RelationshipHypothesisSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    id: z.string(),
+    kind: RelationshipKindSchema,
+    participants: z.array(z.string()),
+    parameters: z.record(z.string(), z.unknown()),
+    residual: z.number(),
+    adopted: z.literal(false),
+  })
+  .strict();
+
+export const RelationshipHypothesisDocumentSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    hypotheses: z.array(RelationshipHypothesisSchema),
+  })
+  .strict();
+
+export const OpticalMeasurementNameSchema = z.enum([
+  "ink-centroid",
+  "mass-quadrants",
+  "stroke-weight",
+  "gap-width",
+  "overshoot",
+  "small-size-survival",
+]);
+
+export const OpticalMeasurementSchema = z
+  .object({
+    name: OpticalMeasurementNameSchema,
+    value: z.number().nullable(),
+    unit: z.string(),
+    certainty: MeasurementCertaintySchema,
+    detail: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+
+export const OpticalReportSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    artifactSha256: z.string(),
+    measurements: z.array(OpticalMeasurementSchema),
+  })
+  .strict();
+
+export const OpticalStudyStopSchema = z
+  .object({
+    parameter: z.string(),
+    value: z.unknown(),
+    artifactSha256: z.string(),
+    measurements: z.array(OpticalMeasurementSchema),
+  })
+  .strict();
+
+export const OpticalStudySchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    designId: z.string(),
+    parameter: z.string(),
+    stops: z.array(OpticalStudyStopSchema),
+  })
+  .strict();
+
+export const VisualMetricsSchema = z
+  .object({
+    iou: z.number(),
+    chamfer: z.number(),
+    hausdorff: z.number(),
+    componentDelta: z.number(),
+    holeDelta: z.number(),
+    alphaDifference: z.number(),
+    colorDifference: z.number(),
+    ssim: z.number(),
+  })
+  .strict();
+
+export const VisualComparisonSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    purpose: ComparisonPurposeSchema,
+    alignment: z.string(),
+    width: z.number().positive(),
+    height: z.number().positive(),
+    background: z.string(),
+    renderer: z.string(),
+    leftSha256: z.string(),
+    rightSha256: z.string(),
+    metrics: VisualMetricsSchema,
+    failed: z.boolean(),
+  })
+  .strict();
+
+export const ConstructionDraftSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    designId: z.string(),
+    variantId: z.string(),
+    stack: z.array(z.record(z.string(), z.unknown())).min(1),
+    index: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const WordmarkPairOffsetSchema = z
+  .object({
+    left: z.string(),
+    right: z.string(),
+    offset: z.number(),
+  })
+  .strict();
+
+export const WordmarkAxisSampleSchema = z
+  .object({
+    axis: z.string(),
+    value: z.number(),
+  })
+  .strict();
+
+export const WordmarkSpacingSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    fontId: z.string(),
+    text: z.string(),
+    pairOffsets: z.array(WordmarkPairOffsetSchema),
+    sidebearings: z.record(z.string(), z.number()),
+    weightOffset: z.number(),
+    axisSamples: z.array(WordmarkAxisSampleSchema),
   })
   .strict();
 
@@ -409,7 +596,19 @@ export type MeasurementCertainty = z.infer<typeof MeasurementCertaintySchema>;
 export type InspectionReport = z.infer<typeof InspectionReportSchema>;
 export type ReferenceAsset = z.infer<typeof ReferenceAssetSchema>;
 export type StudyDefinition = z.infer<typeof StudyDefinitionSchema>;
+export type ComparisonPurpose = z.infer<typeof ComparisonPurposeSchema>;
 export type EvaluationRecord = z.infer<typeof EvaluationRecordSchema>;
+export type SpanHypothesis = z.infer<typeof SpanHypothesisSchema>;
+export type SegmentSpan = z.infer<typeof SegmentSpanSchema>;
+export type SegmentFitReport = z.infer<typeof SegmentFitReportSchema>;
+export type RelationshipHypothesis = z.infer<typeof RelationshipHypothesisSchema>;
+export type RelationshipHypothesisDocument = z.infer<typeof RelationshipHypothesisDocumentSchema>;
+export type OpticalMeasurement = z.infer<typeof OpticalMeasurementSchema>;
+export type OpticalReport = z.infer<typeof OpticalReportSchema>;
+export type OpticalStudy = z.infer<typeof OpticalStudySchema>;
+export type VisualComparison = z.infer<typeof VisualComparisonSchema>;
+export type ConstructionDraft = z.infer<typeof ConstructionDraftSchema>;
+export type WordmarkSpacing = z.infer<typeof WordmarkSpacingSchema>;
 export type IdentityDefinition = z.infer<typeof IdentityDefinitionSchema>;
 export type ExportManifest = z.infer<typeof ExportManifestSchema>;
 export type JobState = z.infer<typeof JobStateSchema>;

@@ -14,6 +14,16 @@ export interface FontTypeSpecimen {
   readonly kind: "font";
   readonly family: string;
   readonly source: string;
+  readonly weight?: string | number;
+  readonly style?: string;
+}
+
+/** Per-path SVG `d` command counts (outline control structure). */
+export type PathCommandCounts = Readonly<Record<string, number>>;
+
+export interface GlyphPathOutline {
+  readonly index: number;
+  readonly commandCounts: PathCommandCounts;
 }
 
 export type TypeSpecimen = DesignTypeSpecimen | FontTypeSpecimen;
@@ -81,6 +91,8 @@ export function listTypeSpecimens(
       kind: "font",
       family: font.family,
       source: font.source,
+      ...(font.weight !== undefined ? { weight: font.weight } : {}),
+      ...(font.style !== undefined ? { style: font.style } : {}),
     });
   }
 
@@ -98,4 +110,42 @@ export function listTypeSpecimens(
     }
     return 0;
   });
+}
+
+const PATH_COMMAND = /[MmLlHhVvCcSsQqTtAaZz]/g;
+
+/** Count SVG path commands in a single `d` attribute value. */
+export function countSvgPathCommands(d: string): PathCommandCounts {
+  const counts = new Map<string, number>();
+  const matches = d.match(PATH_COMMAND);
+  if (!matches) {
+    return {};
+  }
+  for (const raw of matches) {
+    const cmd = raw.toUpperCase();
+    counts.set(cmd, (counts.get(cmd) ?? 0) + 1);
+  }
+  return Object.fromEntries(
+    [...counts.entries()].sort(([left], [right]) => left.localeCompare(right)),
+  );
+}
+
+const PATH_D_PATTERN =
+  /<path\b[^>]*\bd\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*\/?>/gi;
+
+/** Extract each `<path d="…">` command structure from rendered wordmark SVG text. */
+export function extractGlyphPathOutlines(svgText: string): readonly GlyphPathOutline[] {
+  const outlines: GlyphPathOutline[] = [];
+  const pattern = new RegExp(PATH_D_PATTERN.source, "gi");
+  let match: RegExpExecArray | null;
+  let index = 0;
+  while ((match = pattern.exec(svgText)) !== null) {
+    const d = match[1] ?? match[2] ?? "";
+    outlines.push({
+      index,
+      commandCounts: countSvgPathCommands(d),
+    });
+    index += 1;
+  }
+  return outlines;
 }

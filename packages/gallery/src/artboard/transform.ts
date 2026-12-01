@@ -172,6 +172,26 @@ export function worldToScreen(
   };
 }
 
+export function worldRectToScreen(
+  rect: WorldRect,
+  transform: ViewportTransform,
+  viewBox: ViewBox,
+): WorldRect {
+  const topLeft = worldToScreen(rect.minX, rect.minY, transform, viewBox);
+  const bottomRight = worldToScreen(
+    rect.minX + rect.width,
+    rect.minY + rect.height,
+    transform,
+    viewBox,
+  );
+  return {
+    minX: topLeft.x,
+    minY: topLeft.y,
+    width: bottomRight.x - topLeft.x,
+    height: bottomRight.y - topLeft.y,
+  };
+}
+
 export function screenToWorld(
   screenX: number,
   screenY: number,

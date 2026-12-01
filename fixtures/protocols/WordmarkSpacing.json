@@ -1,0 +1,26 @@
+{
+  "contract": "WordmarkSpacing",
+  "expectedHash": "8dfcc963d9a166a08ac24316d3bc776d4696d79449c38ca48a9d0408cef1ba60",
+  "payload": {
+    "schemaVersion": 1,
+    "fontId": "fixture",
+    "text": "KAGE",
+    "pairOffsets": [
+      {
+        "left": "K",
+        "right": "A",
+        "offset": -12
+      }
+    ],
+    "sidebearings": {
+      "K": 0
+    },
+    "weightOffset": 0,
+    "axisSamples": [
+      {
+        "axis": "wght",
+        "value": 400
+      }
+    ]
+  }
+}

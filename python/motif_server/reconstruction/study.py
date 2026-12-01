@@ -23,6 +23,7 @@ from typing import Any
 
 from motif_server.contracts.canonical import canonical_json, sha256_hex
 from motif_server.contracts.models import ArtifactRef, OperationReceipt
+from motif_server.fitting.relationships import hypotheses_from_fit_candidates
 from motif_server.persistence.artifacts import publish_object
 from motif_server.persistence.layout import motif_directory
 from motif_server.reconstruction.adopt import (
@@ -458,16 +459,25 @@ def _execute_generate(
                 "candidate_not_found",
             )
 
+    # Relationship hypotheses are always unadopted; study.adopt never flips them.
+    relationship_doc = hypotheses_from_fit_candidates(fit_candidates)
+    relationship_payload = relationship_doc.model_dump(mode="json")
+    hypothesis_ids = [str(h.id) for h in relationship_doc.hypotheses]
     infer_payload = {
         "componentId": component_id,
         "candidateCount": len(fit_candidates),
         "candidateIds": [c.id for c in fit_candidates],
+        "relationshipHypotheses": relationship_payload,
     }
     infer_sha = sha256_hex(canonical_json(infer_payload))
     artifact_sha256s["infer"] = infer_sha
-    stage_entries.append(
-        _stage("infer", infer_sha, notes=[f"candidates={len(fit_candidates)}"])
-    )
+    infer_notes = [
+        f"candidates={len(fit_candidates)}",
+        f"hypotheses={len(hypothesis_ids)}",
+    ]
+    if hypothesis_ids:
+        infer_notes.append(f"hypothesisIds={','.join(hypothesis_ids)}")
+    stage_entries.append(_stage("infer", infer_sha, notes=infer_notes))
 
     canvas = max(imported.width, imported.height, 1)
     if canvas > 1024:
@@ -590,6 +600,7 @@ def _execute_generate(
         "componentId": component_id,
         "canvas": canvas,
         "candidates": public_candidates,
+        "relationshipHypotheses": relationship_payload,
         "evaluations": {},
         "selectedCandidateId": None,
         "selection": None,

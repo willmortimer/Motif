@@ -1,0 +1,20 @@
+{
+  "contract": "OpticalReport",
+  "expectedHash": "ac81c57579b6dd76e7a0683f8d6582085c8d03c3d4c2fefd53024d011030371d",
+  "payload": {
+    "schemaVersion": 1,
+    "artifactSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "measurements": [
+      {
+        "name": "ink-centroid",
+        "value": 0.5,
+        "unit": "normalized",
+        "certainty": "raster",
+        "detail": {
+          "x": 0.5,
+          "y": 0.5
+        }
+      }
+    ]
+  }
+}

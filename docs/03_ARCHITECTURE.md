@@ -1,6 +1,16 @@
 # Architecture
 
-## Current implementation (v0.3C)
+## Current implementation (v0.4)
+
+The gallery is a React app. Creative agent tools live in `@motif/mcp` and call the HTTP service. They do not import CLI command modules. Production raster uses `native/motif-svg`. `@resvg/resvg-js` remains only for an explicit `renderer: "resvg-js"` profile. Fitting, relationship hypotheses, visual metrics, and optical studies live in the Python service. SciPy joint-fits shared circle parameters. The gallery does not write a design module from a draft, a handle, or an optical study.
+
+**Supported.** Segment fit keeps mixed contours as ranked span hypotheses. Relationship hypotheses stay unadopted on the study receipt until `study.adopt` is given an explicit destination. Visual comparison has `purpose` `regression` or `identity`. Fidelity and comparative evaluation records use those metrics and do not call a model. Optical measurement is advisory. Construction drafts and radius handles update render arguments in gallery memory. The identity workspace covers the approved roles, the 16–64 ladder, and a same-project role comparison. Wordmark spacing is numeric: pair offsets, sidebearings, a uniform weight offset, and axis samples from `fvar`.
+
+**Experimental.** Optical study HTTP rendering still needs an injected callback. The browser hardware-safe check inspects SVG stroke and visibility attributes. Textured reconstruction concepts remain rejected.
+
+**Absent.** A pen tool, free path editing, a model provider, Skia, Kurbo, and a long-lived raster daemon. The registered-project allowlist is unchanged.
+
+## Previous implementation (v0.3C)
 
 The gallery is a React app. Creative agent tools live in `@motif/mcp` and call the HTTP service. They do not import CLI command modules. Production raster uses `native/motif-svg`. `@resvg/resvg-js` remains only for an explicit `renderer: "resvg-js"` profile.
 

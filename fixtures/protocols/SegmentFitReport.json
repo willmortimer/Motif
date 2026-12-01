@@ -1,0 +1,34 @@
+{
+  "contract": "SegmentFitReport",
+  "expectedHash": "ce447fbb7fb84884d00855e3ee0094f7bc1e9389cf52c4e4d618db043b0116f4",
+  "payload": {
+    "schemaVersion": 1,
+    "contourId": "shield",
+    "spans": [
+      {
+        "id": "span-0",
+        "start": 0,
+        "end": 1,
+        "hypotheses": [
+          {
+            "schemaVersion": 1,
+            "kind": "line",
+            "parameters": {
+              "x0": 0,
+              "y0": 0,
+              "x1": 1,
+              "y1": 0
+            },
+            "residual": 0.1,
+            "parameterCount": 4,
+            "selectionLoss": 0.7,
+            "certainty": "tolerance"
+          }
+        ]
+      }
+    ],
+    "diagnostics": [
+      "ranked"
+    ]
+  }
+}

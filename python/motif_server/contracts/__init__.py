@@ -11,6 +11,8 @@ from motif_server.contracts.models import (
     DesignRevision,
     Diagnostic,
     DiagnosticSeverity,
+    ComparisonPurpose,
+    ConstructionDraft,
     EvaluationArea,
     EvaluationRecord,
     ExportManifest,
@@ -43,9 +45,15 @@ from motif_server.contracts.models import (
 )
 from motif_server.contracts.models import (
     DesignRevisionIdentity,
+    OpticalReport,
+    OpticalStudy,
     ProjectBinding,
     QualificationReceipt,
+    RelationshipHypothesisDocument,
     RenderIdentity,
+    SegmentFitReport,
+    VisualComparison,
+    WordmarkSpacing,
 )
 from motif_server.contracts.revision import design_revision_hash, render_identity_hash, revision_hash
 
@@ -62,6 +70,8 @@ __all__ = [
     "DesignRevisionIdentity",
     "Diagnostic",
     "DiagnosticSeverity",
+    "ComparisonPurpose",
+    "ConstructionDraft",
     "EvaluationArea",
     "EvaluationRecord",
     "ExportManifest",
@@ -78,8 +88,14 @@ __all__ = [
     "LineSegment",
     "MeasurementCertainty",
     "MotifOperation",
+    "OpticalReport",
+    "OpticalStudy",
     "ProjectBinding",
     "QualificationReceipt",
+    "RelationshipHypothesisDocument",
+    "SegmentFitReport",
+    "VisualComparison",
+    "WordmarkSpacing",
     "MoveSegment",
     "OperationReceipt",
     "OperationRequest",

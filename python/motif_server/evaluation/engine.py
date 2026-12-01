@@ -2,20 +2,26 @@
 
 Critique stays off: Motif stores submitted creative text and never calls a
 model provider. Engineering and perceptual checks only name what was measured
-from the supplied facts.
+from the supplied facts. Fidelity and comparative modes use visual metrics
+without calling a model provider.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
 from motif_server.contracts.models import (
+    ComparisonPurpose,
     EvaluationArea,
     EvaluationRecord,
     InspectionMeasurement,
+    VisualComparison,
 )
 from motif_server.evaluation.errors import EvaluationError
 from motif_server.evaluation.facts import ObservationFacts, revision_subject_id
+from motif_server.evaluation.visual import compare_rasters
 from motif_server.persistence.evaluations import put_evaluation
 
 
@@ -239,6 +245,206 @@ def submit_critique(
     )
 
 
+def run_fidelity_check(
+    project_root: Any,
+    *,
+    subject_id: str,
+    comparison: VisualComparison | None = None,
+    left: np.ndarray | None = None,
+    right: np.ndarray | None = None,
+    purpose: ComparisonPurpose | None = None,
+    alignment: str = "pixel",
+    background: str = "transparent",
+    renderer: str = "fidelity",
+) -> dict[str, Any]:
+    """Store a fidelity EvaluationRecord from a VisualComparison.
+
+    ``gate`` is the opposite of ``comparison.failed``. Identity purpose keeps
+    ``failed`` false (gate true) even when metrics move; regression fails the
+    gate when IoU < 0.9 or Hausdorff > 2. Does not call a model.
+    """
+    subject = _require_named_id(
+        subject_id,
+        "subject_id",
+        code="invalid_subject",
+        context="fidelity check",
+    )
+    resolved = _resolve_comparison(
+        comparison,
+        left=left,
+        right=right,
+        purpose=purpose,
+        alignment=alignment,
+        background=background,
+        renderer=renderer,
+    )
+    iou = resolved.metrics.iou
+    hausdorff = resolved.metrics.hausdorff
+    summary = f"iou={iou:.6g}; hausdorff={hausdorff:.6g}"
+    return _store(
+        project_root,
+        record_id=(
+            f"fidelity:{subject}:{resolved.purpose}:"
+            f"{resolved.leftSha256[:12]}:{resolved.rightSha256[:12]}"
+        ),
+        subject_id=subject,
+        area="fidelity",
+        gate=not resolved.failed,
+        summary=summary,
+        purpose=resolved.purpose,
+    )
+
+
+def run_comparative_check(
+    project_root: Any,
+    *,
+    subject_id: str,
+    left_sha256: str,
+    right_sha256: str,
+    objective: str,
+    choice: str | None = None,
+    left: np.ndarray | None = None,
+    right: np.ndarray | None = None,
+    left_hausdorff: float | None = None,
+    right_hausdorff: float | None = None,
+    alignment: str = "pixel",
+    background: str = "transparent",
+    renderer: str = "comparative",
+) -> dict[str, Any]:
+    """Rank two artifact digests against a stated objective. No model call.
+
+    When ``objective`` is ``\"fidelity\"``, the winner is the side with the
+    lower caller-supplied hausdorff-to-reference score. Otherwise the winner
+    is the caller-supplied ``choice`` of ``\"left\"`` or ``\"right\"``. When
+    both rasters are supplied, pairwise visual metrics are appended to the
+    summary.
+    """
+    subject = _require_named_id(
+        subject_id,
+        "subject_id",
+        code="invalid_subject",
+        context="comparative check",
+    )
+    left_sha = _require_named_id(
+        left_sha256,
+        "left_sha256",
+        code="invalid_comparative",
+        context="comparative check",
+    )
+    right_sha = _require_named_id(
+        right_sha256,
+        "right_sha256",
+        code="invalid_comparative",
+        context="comparative check",
+    )
+    if left_sha == right_sha:
+        raise EvaluationError(
+            "comparative check requires distinct left_sha256 and right_sha256",
+            "invalid_comparative",
+        )
+    objective_text = objective.strip() if isinstance(objective, str) else ""
+    if not objective_text:
+        raise EvaluationError("objective is required", "invalid_comparative")
+
+    metric_parts: list[str] = []
+    if left is not None or right is not None:
+        if left is None or right is None:
+            raise EvaluationError(
+                "comparative rasters require both left and right arrays",
+                "invalid_comparative",
+            )
+        pair = compare_rasters(
+            left,
+            right,
+            purpose="identity",
+            alignment=alignment,
+            background=background,
+            renderer=renderer,
+        )
+        metric_parts.append(
+            f"iou={pair.metrics.iou:.6g}; hausdorff={pair.metrics.hausdorff:.6g}"
+        )
+
+    if objective_text == "fidelity":
+        if left_hausdorff is None or right_hausdorff is None:
+            raise EvaluationError(
+                "comparative fidelity objective requires left_hausdorff and "
+                "right_hausdorff (distances to the shared reference)",
+                "invalid_comparative",
+            )
+        winner_side = (
+            "left" if float(left_hausdorff) <= float(right_hausdorff) else "right"
+        )
+        metric_parts.insert(
+            0,
+            (
+                f"left_hausdorff={float(left_hausdorff):.6g}; "
+                f"right_hausdorff={float(right_hausdorff):.6g}"
+            ),
+        )
+    else:
+        picked = choice.strip() if isinstance(choice, str) else ""
+        if picked not in {"left", "right"}:
+            raise EvaluationError(
+                "comparative choice must be \"left\" or \"right\" when "
+                "objective is not \"fidelity\"",
+                "invalid_comparative",
+            )
+        winner_side = picked
+
+    winner_sha = left_sha if winner_side == "left" else right_sha
+    loser_sha = right_sha if winner_side == "left" else left_sha
+    parts = [
+        f"objective={objective_text}",
+        f"winner={winner_side} ({winner_sha})",
+        f"loser={loser_sha}",
+        *metric_parts,
+    ]
+    return _store(
+        project_root,
+        record_id=(
+            f"comparative:{subject}:{left_sha[:12]}:{right_sha[:12]}:"
+            f"{objective_text}"
+        ),
+        subject_id=subject,
+        area="comparative",
+        gate=True,
+        summary="; ".join(parts),
+    )
+
+
+def _resolve_comparison(
+    comparison: VisualComparison | None,
+    *,
+    left: np.ndarray | None,
+    right: np.ndarray | None,
+    purpose: ComparisonPurpose | None,
+    alignment: str,
+    background: str,
+    renderer: str,
+) -> VisualComparison:
+    if comparison is not None:
+        if not isinstance(comparison, VisualComparison):
+            raise EvaluationError(
+                "comparison must be a VisualComparison",
+                "invalid_comparison",
+            )
+        return comparison
+    if left is None or right is None or purpose is None:
+        raise EvaluationError(
+            "fidelity check requires comparison or left, right, and purpose",
+            "invalid_comparison",
+        )
+    return compare_rasters(
+        left,
+        right,
+        purpose=purpose,
+        alignment=alignment,
+        background=background,
+        renderer=renderer,
+    )
+
+
 def _measurement_check(
     project_root: Any,
     revision_hash: str,
@@ -326,6 +532,7 @@ def _store(
     area: EvaluationArea,
     gate: bool,
     summary: str,
+    purpose: ComparisonPurpose | None = None,
 ) -> dict[str, Any]:
     record = EvaluationRecord(
         schemaVersion=1,
@@ -334,6 +541,7 @@ def _store(
         area=area,
         gate=gate,
         summary=summary,
+        purpose=purpose,
     )
     return put_evaluation(project_root, record)
 
@@ -353,11 +561,17 @@ def _require_revision_hash(revision_hash: str) -> str:
     return text
 
 
-def _require_named_id(value: str, field: str) -> str:
+def _require_named_id(
+    value: str,
+    field: str,
+    *,
+    code: str = "invalid_preference",
+    context: str = "pairwise preference",
+) -> str:
     text = value.strip() if isinstance(value, str) else ""
     if not text:
         raise EvaluationError(
-            f"pairwise preference requires {field}",
-            "invalid_preference",
+            f"{context} requires {field}",
+            code,
         )
     return text

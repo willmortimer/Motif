@@ -30,18 +30,24 @@ describe("toGalleryConstructionGraph", () => {
     const graph = toGalleryConstructionGraph({
       schemaVersion: 1,
       nodes: [
-        { id: "ring", kind: "boolean", children: [], parameters: {} },
+        {
+          id: "ring",
+          kind: "boolean",
+          children: [],
+          parameters: { stroke: 2, visible: true },
+        },
         { id: "seal", label: "Seal body", bounds: { x: 0, y: 0, width: 10, height: 10 } },
       ],
-      relationships: [],
+      relationships: ["ring->seal"],
     });
     expect(graph?.nodes).toEqual([
-      { id: "ring", label: "boolean" },
+      { id: "ring", label: "boolean", parameters: { stroke: 2 } },
       {
         id: "seal",
         label: "Seal body",
         bounds: { x: 0, y: 0, width: 10, height: 10 },
       },
     ]);
+    expect(graph?.relationships).toEqual(["ring->seal"]);
   });
 });

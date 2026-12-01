@@ -432,7 +432,10 @@ function IdentityRoute() {
   return (
     <>
       <MotifBridgeHost data={data} currentItem={null} />
-      <IdentityPage identities={data.identities} />
+      <IdentityPage
+        identities={data.identities}
+        designs={data.designs}
+      />
     </>
   );
 }

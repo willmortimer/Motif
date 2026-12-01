@@ -1,0 +1,26 @@
+{
+  "contract": "VisualComparison",
+  "expectedHash": "2a3daca68f786484aa467e85ab311a1ad2a7d2f2c9da8d929498426b8be358f4",
+  "payload": {
+    "schemaVersion": 1,
+    "purpose": "regression",
+    "alignment": "origin",
+    "width": 32,
+    "height": 32,
+    "background": "#ffffff",
+    "renderer": "motif-svg",
+    "leftSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "rightSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "metrics": {
+      "iou": 1,
+      "chamfer": 0,
+      "hausdorff": 0,
+      "componentDelta": 0,
+      "holeDelta": 0,
+      "alphaDifference": 0,
+      "colorDifference": 0,
+      "ssim": 1
+    },
+    "failed": false
+  }
+}

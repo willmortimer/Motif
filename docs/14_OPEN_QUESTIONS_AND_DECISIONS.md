@@ -1,5 +1,13 @@
 # Open Questions and Decisions
 
+## v0.4 decisions
+
+**Supported.** One contour stays a sequence of ranked span hypotheses. Relationship rows carry `adopted: false` until `study.adopt` writes an explicit destination. Optical measurements never rewrite a design argument. An identity visual comparison is evidence, not a regression failure. Construction undo is gallery memory. A handle exists only for a declared numeric radius parameter. Identity comparison uses two selectors already in the registered project. Wordmark edits are pair offsets, sidebearings, and a uniform weight offset.
+
+**Experimental.** `POST /api/v1/optical/study` requires a render callback. `MOTIF_OPTICAL_RENDER_STUB=1` draws a disk for tests. The hardware-safe check parses the fetched SVG in the gallery.
+
+**Absent.** Do not add a pen tool, a model provider, Skia, Kurbo, or a long-lived raster daemon. Do not mark a grain fit accepted so a textured concept passes. Do not accept a second `projectRoot`.
+
 ## v0.3C decisions
 
 **Supported.** A design revision hashes transitive local sources and resolved arguments, not the render profile. Render identity hashes the design revision plus profile content, font digests, and output parameters. `artifact.qualify` loads stored bytes and fails closed when a mandatory measurement is missing. `render_board`, `export_recipe`, `qualify_identity`, and `export_identity` call the service. Identity export lists the approved roles and does not stop at a favicon recipe. `motif-svg batch` is one process and no daemon. Inspection overlays use resolved geometry. The service rejects a `projectRoot` outside its allowlist. Mutations require the loopback session token. Compare preferences persist in SQLite.

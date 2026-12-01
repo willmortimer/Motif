@@ -23,6 +23,11 @@ MotifOperation = Literal[
     "study.render-board",
     "recipe.preview",
     "recipe.export",
+    "reference.segment-fit",
+    "relationship.infer",
+    "optical.measure",
+    "optical.study",
+    "evaluation.compare",
 ]
 
 MeasurementCertainty = Literal["exact", "tolerance", "raster", "inferred", "unavailable"]
@@ -42,7 +47,31 @@ ReferenceAssetKind = Literal[
     "rejected",
 ]
 
-EvaluationArea = Literal["engineering", "perceptual", "creative"]
+EvaluationArea = Literal["engineering", "perceptual", "creative", "fidelity", "comparative"]
+
+ComparisonPurpose = Literal["regression", "identity"]
+
+SpanKind = Literal["line", "circular-arc", "ellipse-arc", "quadratic", "cubic"]
+
+RelationshipKind = Literal[
+    "concentric",
+    "equal-thickness",
+    "parallel",
+    "radial-symmetry",
+    "bilateral-symmetry",
+    "tangency",
+    "modular-spacing",
+    "repetition",
+]
+
+OpticalMeasurementName = Literal[
+    "ink-centroid",
+    "mass-quadrants",
+    "stroke-weight",
+    "gap-width",
+    "overshoot",
+    "small-size-survival",
+]
 
 CacheDisposition = Literal["hit", "miss", "uncacheable"]
 
@@ -268,6 +297,7 @@ class EvaluationRecord(_StrictModel):
     area: EvaluationArea
     gate: bool
     summary: str
+    purpose: ComparisonPurpose | None = None
 
 
 class IdentityThemes(_StrictModel):
@@ -351,6 +381,127 @@ class QualificationReceipt(_StrictModel):
     missing: list[str]
     measurements: list[QualificationMeasurement]
     diagnostics: list[Diagnostic]
+
+
+class SpanHypothesis(_StrictModel):
+    schemaVersion: SchemaVersion
+    kind: SpanKind
+    parameters: dict[str, Any]
+    residual: float
+    parameterCount: int = Field(ge=0)
+    selectionLoss: float
+    certainty: MeasurementCertainty
+
+
+class SegmentSpan(_StrictModel):
+    id: str
+    start: float
+    end: float
+    hypotheses: list[SpanHypothesis] = Field(min_length=1)
+
+
+class SegmentFitReport(_StrictModel):
+    schemaVersion: SchemaVersion
+    contourId: str
+    spans: list[SegmentSpan]
+    diagnostics: list[str]
+
+
+class RelationshipHypothesis(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    kind: RelationshipKind
+    participants: list[str]
+    parameters: dict[str, Any]
+    residual: float
+    adopted: Literal[False]
+
+
+class RelationshipHypothesisDocument(_StrictModel):
+    schemaVersion: SchemaVersion
+    hypotheses: list[RelationshipHypothesis]
+
+
+class OpticalMeasurement(_StrictModel):
+    name: OpticalMeasurementName
+    value: float | None
+    unit: str
+    certainty: MeasurementCertainty
+    detail: dict[str, Any]
+
+
+class OpticalReport(_StrictModel):
+    schemaVersion: SchemaVersion
+    artifactSha256: str
+    measurements: list[OpticalMeasurement]
+
+
+class OpticalStudyStop(_StrictModel):
+    parameter: str
+    value: Any
+    artifactSha256: str
+    measurements: list[OpticalMeasurement]
+
+
+class OpticalStudy(_StrictModel):
+    schemaVersion: SchemaVersion
+    designId: str
+    parameter: str
+    stops: list[OpticalStudyStop]
+
+
+class VisualMetrics(_StrictModel):
+    iou: float
+    chamfer: float
+    hausdorff: float
+    componentDelta: float
+    holeDelta: float
+    alphaDifference: float
+    colorDifference: float
+    ssim: float
+
+
+class VisualComparison(_StrictModel):
+    schemaVersion: SchemaVersion
+    purpose: ComparisonPurpose
+    alignment: str
+    width: float = Field(gt=0)
+    height: float = Field(gt=0)
+    background: str
+    renderer: str
+    leftSha256: str
+    rightSha256: str
+    metrics: VisualMetrics
+    failed: bool
+
+
+class ConstructionDraft(_StrictModel):
+    schemaVersion: SchemaVersion
+    designId: str
+    variantId: str
+    stack: list[dict[str, Any]] = Field(min_length=1)
+    index: int = Field(ge=0)
+
+
+class WordmarkPairOffset(_StrictModel):
+    left: str
+    right: str
+    offset: float
+
+
+class WordmarkAxisSample(_StrictModel):
+    axis: str
+    value: float
+
+
+class WordmarkSpacing(_StrictModel):
+    schemaVersion: SchemaVersion
+    fontId: str
+    text: str
+    pairOffsets: list[WordmarkPairOffset]
+    sidebearings: dict[str, float]
+    weightOffset: float
+    axisSamples: list[WordmarkAxisSample]
 
 
 class ProjectBinding(_StrictModel):

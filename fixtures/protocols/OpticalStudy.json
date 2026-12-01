@@ -1,0 +1,17 @@
+{
+  "contract": "OpticalStudy",
+  "expectedHash": "7c843b01d0a6cc5de596418961941f3bc66cbc47da3ae9c78503e985e3ddc94d",
+  "payload": {
+    "schemaVersion": 1,
+    "designId": "mark",
+    "parameter": "weight",
+    "stops": [
+      {
+        "parameter": "weight",
+        "value": 8,
+        "artifactSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "measurements": []
+      }
+    ]
+  }
+}

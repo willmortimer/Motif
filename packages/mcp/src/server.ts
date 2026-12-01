@@ -233,9 +233,9 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
 
   server.tool(
     "evaluate",
-    "Run engineering/perceptual checks or store caller-supplied critique text (no model provider)",
+    "Run engineering/perceptual checks, store caller-supplied critique text, or POST evaluation.compare when rasters are present (no model provider)",
     {
-      mode: z.enum(["engineering", "perceptual", "critique"]),
+      mode: z.enum(["engineering", "perceptual", "critique"]).optional(),
       revisionHash: z.string().optional(),
       subjectId: z.string().optional(),
       observation: z.record(z.string(), z.unknown()).optional(),
@@ -243,10 +243,17 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
       observationB: z.record(z.string(), z.unknown()).optional(),
       summary: z.string().optional(),
       observationId: z.string().optional(),
+      purpose: z.enum(["regression", "identity"]).optional(),
+      alignment: z.string().optional(),
+      background: z.string().optional(),
+      renderer: z.string().optional(),
+      left: z.array(z.array(z.array(z.number()))).optional(),
+      right: z.array(z.array(z.array(z.number()))).optional(),
     },
     async (args) =>
       evaluateViaService({
-        mode: args.mode,
+        ...(root !== undefined ? { root } : {}),
+        ...(args.mode !== undefined ? { mode: args.mode } : {}),
         ...(args.revisionHash !== undefined
           ? { revisionHash: args.revisionHash }
           : {}),
@@ -264,6 +271,14 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
         ...(args.observationId !== undefined
           ? { observationId: args.observationId }
           : {}),
+        ...(args.purpose !== undefined ? { purpose: args.purpose } : {}),
+        ...(args.alignment !== undefined ? { alignment: args.alignment } : {}),
+        ...(args.background !== undefined
+          ? { background: args.background }
+          : {}),
+        ...(args.renderer !== undefined ? { renderer: args.renderer } : {}),
+        ...(args.left !== undefined ? { left: args.left } : {}),
+        ...(args.right !== undefined ? { right: args.right } : {}),
       }),
   );
 

@@ -42,16 +42,46 @@ export function toGalleryConstructionGraph(
           ? node.kind
           : node.id;
     const bounds = readBounds(node.bounds);
+    const parameters = readNumericParameters(node.parameters);
     mapped.push({
       id: node.id,
       label,
       ...(bounds !== undefined ? { bounds } : {}),
+      ...(parameters !== undefined && Object.keys(parameters).length > 0
+        ? { parameters }
+        : {}),
     });
   }
   if (mapped.length === 0) {
     return undefined;
   }
-  return { nodes: mapped };
+  const relationships = readRelationships(value.relationships);
+  return {
+    nodes: mapped,
+    ...(relationships.length > 0 ? { relationships } : {}),
+  };
+}
+
+function readNumericParameters(
+  value: unknown,
+): Record<string, number> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const out: Record<string, number> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === "number" && Number.isFinite(entry)) {
+      out[key] = entry;
+    }
+  }
+  return out;
+}
+
+function readRelationships(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((entry): entry is string => typeof entry === "string");
 }
 
 function readBounds(

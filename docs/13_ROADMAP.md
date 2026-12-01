@@ -386,7 +386,13 @@ Generative, Canvas, and WebGL systems were the original framing. v0.3B integrate
 
 ### v0.4
 
-Production app-icon and favicon recipes.
+Creative intelligence on the v0.3C service: ranked contour hypotheses, unadopted relationship graphs, advisory optical measurement, visual evaluation, and construction, identity, and type workspaces. The earlier “production app-icon recipes” line is the identity page’s 16–64 responsive ladder, not a separate recipe product.
+
+**Supported.** Segment fit, joint shared parameters, relationship hypotheses that stay unadopted, visual metrics with regression and identity purpose, optical measurement, construction isolate and numeric drafts, declared radius handles, the identity system view, and wordmark pair spacing.
+
+**Experimental.** Optical study rendering without a caller-supplied PNG callback, and the browser hardware-safe SVG check.
+
+**Absent.** A pen tool, a model provider, and any change to the registered-project binding.
 
 ### v0.5
 

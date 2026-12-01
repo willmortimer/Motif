@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "milestone": "v0.4",
+  "testedBase": "a2feb4e32646192a7fcfa2fa741b67cc6ed0d707",
+  "releaseCommit": "the commit that adds this file; its parent is testedBase",
+  "done": false,
+  "reason": "Service creative-intelligence rows, wordmark spacing, verify, Rust tests, the existing Playwright suite, and a clean install passed. The new gallery browser gates were not exercised: construct hide/undo, radius-handle drag, the identity system view, and a hairline hardware-safe fixture. Textured concepts in fixtures/reconstruction/real/ stay rejected.",
+  "rows": [
+    {
+      "id": "segmented-shield-fit",
+      "result": "pass",
+      "evidence": "uv run pytest: 159 passed. tests/test_segment_fit.py keeps line, circular-arc, and cubic among the shield span hypotheses."
+    },
+    {
+      "id": "ranked-near-circle-hypotheses",
+      "result": "pass",
+      "evidence": "The same pytest run. A near-circle span keeps circular-arc, ellipse-arc, and cubic, ranked, without deleting the losers."
+    },
+    {
+      "id": "joint-shared-parameters",
+      "result": "pass",
+      "evidence": "tests/test_joint_fit.py. Two concentric circles share one SciPy least_squares center. reference.segment-fit is mounted and does not adopt a design."
+    },
+    {
+      "id": "unadopted-relationship-graph",
+      "result": "pass",
+      "evidence": "tests/test_relationship_study.py. Six sector candidates yield one repetition with count 6 and adopted false. study.adopt still requires a destination."
+    },
+    {
+      "id": "optical-measurements",
+      "result": "pass",
+      "evidence": "tests/test_optical_measure.py. A centered disk reports a centroid near the canvas center. A left-heavy mass does not."
+    },
+    {
+      "id": "optical-study-renders",
+      "result": "pass",
+      "evidence": "tests/test_optical_study.py. Three size stops with an injected PNG callback publish three distinct sha256 values. POST /api/v1/optical/study still returns render_callback_required unless MOTIF_OPTICAL_RENDER_STUB=1. It does not call Node design.render."
+    },
+    {
+      "id": "hash-identical-visual-equivalence",
+      "result": "pass",
+      "evidence": "tests/test_visual_metrics.py. Identical pixels score IoU 1, Chamfer 0, Hausdorff 0, and SSIM 1. A one-pixel alpha notch raises Hausdorff and leaves IoU high."
+    },
+    {
+      "id": "regression-versus-identity-purpose",
+      "result": "pass",
+      "evidence": "tests/test_evaluation_compare.py. A large silhouette change fails the regression fidelity gate and stays a recorded identity comparison. SQLite migration 006 allows fidelity and comparative areas."
+    },
+    {
+      "id": "construction-isolate-undo",
+      "result": "fail",
+      "evidence": "Playwright e2e/gallery.qualification.spec.ts passed 5 tests in 46.9s and never opened the construct tab, hid a node, or undid a parameter draft. Gallery typecheck passed. This browser gate was not exercised."
+    },
+    {
+      "id": "declared-parameter-handles",
+      "result": "fail",
+      "evidence": "No Playwright drag of a radius handle. The handle exists only for a declared radius parameter and gallery typecheck passed. The drag gate was not exercised."
+    },
+    {
+      "id": "identity-system-view",
+      "result": "fail",
+      "evidence": "Playwright did not open /identity. The workspace typechecks and lists mark, wordmark, lockup, small, and mono. The fixture render gate was not exercised."
+    },
+    {
+      "id": "responsive-hardware-safe",
+      "result": "fail",
+      "evidence": "No hairline fixture and no bold mark were loaded in the browser. The check parses fetched SVG attributes. It does not rasterize a 16px component-survival test."
+    },
+    {
+      "id": "wordmark-pair-spacing",
+      "result": "pass",
+      "evidence": "tests/test_wordmark_spacing.py. A pair offset moves one glyph x_offset and leaves the other in place. Contour gaps, fvar samples, and cap-height lockup are in the same 15 typography tests."
+    },
+    {
+      "id": "clean-install-with-scripts",
+      "result": "pass",
+      "evidence": "/tmp/motif-v04-clean rsynced from the working tree. pnpm install --frozen-lockfile (not --ignore-scripts) added 468 packages. uv sync installed scipy 1.18.1. cargo build --release produced motif-svg on resvg 0.50.0. canvas.node is at node_modules/.pnpm/canvas@3.2.3/node_modules/canvas/build/Release/canvas.node."
+    },
+    {
+      "id": "javascript-verify",
+      "result": "pass",
+      "evidence": "mise run verify exit 0. typecheck 11.70s, pnpm test 88.81s, pack smoke 50.71s including smoke ok: @motif/mcp packed and installed."
+    },
+    {
+      "id": "rust-tests",
+      "result": "pass",
+      "evidence": "cargo test in native/motif-svg: 9 passed."
+    },
+    {
+      "id": "architecture-docs",
+      "result": "pass",
+      "evidence": "README, docs/03_ARCHITECTURE.md, docs/04_STACK_AND_DEPENDENCIES.md, docs/13_ROADMAP.md, docs/14_OPEN_QUESTIONS_AND_DECISIONS.md, and docs/AGENTS.md name the v0.4 creative-intelligence layer. The old v0.4 app-icon recipe line is the 16–64 identity ladder."
+    },
+    {
+      "id": "final-receipt",
+      "result": "pass",
+      "evidence": "This file. testedBase is a2feb4e32646192a7fcfa2fa741b67cc6ed0d707. The release commit is the commit that adds this file. done is false because four gallery browser rows failed."
+    }
+  ]
+}

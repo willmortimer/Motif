@@ -1,4 +1,4 @@
-"""Local evaluation: engineering and perceptual checks, preference, critique.
+"""Local evaluation: engineering, perceptual, fidelity, preference, critique.
 
 Critique stays off. Callers may submit creative text about an existing
 observation; Motif does not call a model provider.
@@ -7,7 +7,9 @@ observation; Motif does not call a model provider.
 from __future__ import annotations
 
 from motif_server.evaluation.engine import (
+    run_comparative_check,
     run_engineering_checks,
+    run_fidelity_check,
     run_perceptual_checks,
     store_pairwise_preference,
     submit_critique,
@@ -19,7 +21,9 @@ __all__ = [
     "EvaluationError",
     "ObservationFacts",
     "revision_subject_id",
+    "run_comparative_check",
     "run_engineering_checks",
+    "run_fidelity_check",
     "run_perceptual_checks",
     "store_pairwise_preference",
     "submit_critique",
