@@ -138,19 +138,22 @@ function finalizeBundle(
 
 /**
  * Export the mark recipe: transparent vector output at native canvas size.
+ * SVG is optimized with the `production-logo` SVGO profile.
  */
 export function exportMark(options: ExportMarkOptions): ExportMarkResult {
   const normalized = normalizeSvg(options.svg);
+  const optimized = optimizeSvg(normalized.svg, { profile: "production-logo" });
+  const finalSvg = normalizeSvg(optimized);
   const result: ExportMarkResult = {
     recipe: "mark",
-    svg: normalized.svg,
-    width: normalized.width,
-    height: normalized.height,
-    hash: normalized.hash,
+    svg: finalSvg.svg,
+    width: finalSvg.width,
+    height: finalSvg.height,
+    hash: finalSvg.hash,
   };
 
   if (options.includePng) {
-    const png = rasterizeSvgToPng(normalized.svg, {
+    const png = rasterizeSvgToPng(finalSvg.svg, {
       pixelRatio: options.pixelRatio ?? 1,
     });
     result.png = {
@@ -165,6 +168,7 @@ export function exportMark(options: ExportMarkOptions): ExportMarkResult {
 
 /**
  * Export the app-icon recipe: 1024×1024 full-bleed background with inset mark.
+ * SVG is optimized with the `production-logo` SVGO profile.
  */
 export function exportAppIcon(options: ExportAppIconOptions): ExportAppIconResult {
   const background = resolveAppIconBackground(options.canvas, options.background);
@@ -173,20 +177,22 @@ export function exportAppIcon(options: ExportAppIconOptions): ExportAppIconResul
     y: APP_ICON_INSET,
     size: APP_ICON_MARK_SIZE,
   });
-  const svg = svgDocument(APP_ICON_SIZE, APP_ICON_SIZE, embedded, background);
-  const normalized = normalizeSvg(svg);
+  const composed = svgDocument(APP_ICON_SIZE, APP_ICON_SIZE, embedded, background);
+  const normalized = normalizeSvg(composed);
+  const optimized = optimizeSvg(normalized.svg, { profile: "production-logo" });
+  const finalSvg = normalizeSvg(optimized);
 
   const result: ExportAppIconResult = {
     recipe: "app-icon",
-    svg: normalized.svg,
+    svg: finalSvg.svg,
     width: APP_ICON_SIZE,
     height: APP_ICON_SIZE,
-    hash: normalized.hash,
+    hash: finalSvg.hash,
     background,
   };
 
   if (options.includePng) {
-    const png = rasterizeSvgToPng(normalized.svg, {
+    const png = rasterizeSvgToPng(finalSvg.svg, {
       pixelRatio: options.pixelRatio ?? 1,
     });
     result.png = {
@@ -482,9 +488,10 @@ export function exportSocialCardBundle(
     const y = Math.round((size.height - markSize) / 2);
     const embedded = markGroup(options.svg, { x, y, size: markSize });
     const title = `<text x="${size.width / 2}" y="${y + markSize + 48}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="28" fill="#ffffff">${escapeXml(label)}</text>`;
-    const svg = normalizeSvg(
+    const normalized = normalizeSvg(
       svgDocument(size.width, size.height, `${embedded}\n${title}`, background),
-    ).svg;
+    );
+    const svg = optimizeSvg(normalized.svg, { profile: "production-logo" });
     const png = rasterizeSvgToPng(svg);
     pushPng(files, `${size.name}.png`, {
       data: png.data,

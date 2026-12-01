@@ -45,6 +45,6 @@ describe("exportAppIcon", () => {
     });
 
     expect(result.background).toBe("#336699");
-    expect(result.svg).toContain('fill="#336699"');
+    expect(result.svg).toMatch(/fill="#(?:336699|369)"/);
   });
 });

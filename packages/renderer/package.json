@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "@motif/core": "workspace:*",
+    "@motif/geometry": "workspace:*",
+    "@motif/inspector": "workspace:*",
     "@motif/svg-document": "workspace:*",
     "@resvg/resvg-js": "^2.6.2",
     "sharp": "catalog:",
@@ -30,7 +32,6 @@
   },
   "devDependencies": {
     "@motif/adapter-canvas": "workspace:*",
-    "@motif/geometry": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

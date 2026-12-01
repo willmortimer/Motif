@@ -78,6 +78,12 @@ export {
   type SvgInspection,
 } from "./inspect-svg.ts";
 export {
+  buildObservations,
+  type ObservationDiagnostic,
+  type ObservationMeasurement,
+  type ObservationResult,
+} from "@motif/inspector";
+export {
   inspectRaster,
   type RasterInspection,
 } from "./inspect-raster.ts";
