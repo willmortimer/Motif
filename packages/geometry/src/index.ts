@@ -3,6 +3,9 @@
  * measurements, and construction graphs.
  *
  * Public API never exposes Paper.js types. Paper is confined to `paper-backend.ts`.
+ *
+ * SVG path `d` parsing (`parseSvgPath`) lives here — not in `@motif/svg-document` —
+ * because svg-document does not depend on geometry and we avoid a dependency cycle.
  */
 
 export type {
@@ -25,13 +28,27 @@ export {
   star,
 } from "./primitives.js";
 
-export { translate, rotate, scale, matrix } from "./transforms.js";
+export {
+  translate,
+  rotate,
+  scale,
+  matrix,
+  ARC_TO_CUBIC_MAX_DEVIATION,
+} from "./transforms.js";
 
 export { repeatRadial, repeatGrid } from "./repeat.js";
 
-export { area, length, centroid, bounds } from "./measurements.js";
+export {
+  area,
+  length,
+  centroid,
+  bounds,
+  measurePath,
+  type MeasuredValue,
+  type MeasureOptions,
+} from "./measurements.js";
 
-export { pathToSvgD } from "./svg-path.js";
+export { pathToSvgD, parseSvgPath } from "./svg-path.js";
 
 export {
   buildConstruction,
