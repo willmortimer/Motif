@@ -23,6 +23,7 @@ const MEDIA_TYPES: Record<string, string> = {
   webp: "image/webp",
   jpeg: "image/jpeg",
   avif: "image/avif",
+  construction: "application/json",
 };
 
 export type StagedOutput = {
@@ -239,6 +240,16 @@ async function stageFormats(input: {
     });
   }
 
+  if (rendered.construction !== undefined) {
+    const json = JSON.stringify(rendered.construction);
+    pushStaged(staged, diagnostics, {
+      format: "construction",
+      bytes: json,
+      width: 0,
+      height: 0,
+    });
+  }
+
   return { staged, diagnostics };
 }
 
@@ -254,8 +265,12 @@ function pushStaged(
 ): void {
   const encoded = stageBytes(artifact.bytes);
   const mediaType = MEDIA_TYPES[artifact.format] ?? "application/octet-stream";
+  const outputId =
+    artifact.format === "construction"
+      ? `construction:${encoded.sha256.slice(0, 8)}`
+      : `out-${artifact.format}-${encoded.sha256.slice(0, 8)}`;
   staged.push({
-    id: `out-${artifact.format}-${encoded.sha256.slice(0, 8)}`,
+    id: outputId,
     sha256: encoded.sha256,
     mediaType,
     bytes: encoded.byteLength,
@@ -267,6 +282,9 @@ function pushStaged(
   diagnostics.push(
     `artifact ${artifact.format} ${artifact.width} ${artifact.height} ${relativePath}`,
   );
+  if (artifact.format === "construction") {
+    diagnostics.push(`construction ${encoded.sha256}`);
+  }
 }
 
 function stageBytes(bytes: string | Uint8Array): {

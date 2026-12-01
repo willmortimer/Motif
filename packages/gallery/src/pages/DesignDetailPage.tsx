@@ -19,15 +19,17 @@ import { designPath, renderPath } from "../router.ts";
 import {
   buildDesignRenderRequest,
   fetchArtifactObjectUrl,
+  fetchConstructionGraph,
   fetchServiceHealth,
   PARAM_RENDER_DEBOUNCE_MS,
+  pickConstructionArtifactSha256,
   pickSvgArtifactSha256,
   submitDesignRender,
   type ServiceHealth,
   waitForJob,
 } from "../service-render.ts";
 import { useGalleryViewport, type DesignWorkspaceTab } from "../store.ts";
-import type { GalleryDesign, PreviewOptions } from "../types.ts";
+import type { GalleryConstructionGraph, GalleryDesign, PreviewOptions } from "../types.ts";
 
 interface DesignDetailPageProps {
   design: GalleryDesign;
@@ -79,6 +81,9 @@ export function DesignDetailPage({
   );
 
   const [artworkSrc, setArtworkSrc] = useState(staticRenderSrc);
+  const [renderConstruction, setRenderConstruction] = useState<
+    GalleryConstructionGraph | undefined
+  >(undefined);
   const [serviceHealth, setServiceHealth] = useState<ServiceHealth>("unknown");
   const [paramRenderPending, setParamRenderPending] = useState(false);
   const renderGenerationRef = useRef(0);
@@ -117,6 +122,7 @@ export function DesignDetailPage({
 
   useEffect(() => {
     setArtworkSrc(staticRenderSrc);
+    setRenderConstruction(undefined);
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = undefined;
@@ -124,12 +130,10 @@ export function DesignDetailPage({
   }, [staticRenderSrc]);
 
   useEffect(() => {
-    if (!hasParamOverrides) {
-      setParamRenderPending(false);
-      return;
-    }
-
     if (serviceHealth !== "ok") {
+      if (!hasParamOverrides) {
+        setParamRenderPending(false);
+      }
       return;
     }
 
@@ -137,7 +141,9 @@ export function DesignDetailPage({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       void (async () => {
-        setParamRenderPending(true);
+        if (hasParamOverrides) {
+          setParamRenderPending(true);
+        }
         try {
           const jobId = await submitDesignRender(
             buildDesignRenderRequest({
@@ -152,6 +158,22 @@ export function DesignDetailPage({
             return;
           }
           if (job.state !== "succeeded") {
+            setRenderConstruction(undefined);
+            return;
+          }
+          const constructionSha = pickConstructionArtifactSha256(job);
+          if (constructionSha) {
+            const graph = await fetchConstructionGraph(
+              constructionSha,
+              controller.signal,
+            );
+            if (generation === renderGenerationRef.current) {
+              setRenderConstruction(graph);
+            }
+          } else if (generation === renderGenerationRef.current) {
+            setRenderConstruction(undefined);
+          }
+          if (!hasParamOverrides) {
             return;
           }
           const digest = pickSvgArtifactSha256(job);
@@ -178,6 +200,7 @@ export function DesignDetailPage({
           if (generation !== renderGenerationRef.current) {
             return;
           }
+          setRenderConstruction(undefined);
         } finally {
           if (generation === renderGenerationRef.current) {
             setParamRenderPending(false);
@@ -212,8 +235,8 @@ export function DesignDetailPage({
     if (!selectedNodeId) {
       return undefined;
     }
-    return design.construction?.nodes.find((node) => node.id === selectedNodeId);
-  }, [design.construction, selectedNodeId]);
+    return renderConstruction?.nodes.find((node) => node.id === selectedNodeId);
+  }, [renderConstruction, selectedNodeId]);
 
   const selectionBounds: WorldRect | undefined = useMemo(() => {
     const bounds = selectedNode?.bounds;
@@ -336,13 +359,14 @@ export function DesignDetailPage({
               <DesignMetadataPanel design={design} variantId={variantId} />
             </Tabs.Panel>
             <Tabs.Panel value="construct">
-              <ConstructPanel design={design} />
+              <ConstructPanel construction={renderConstruction} />
             </Tabs.Panel>
             <Tabs.Panel value="inspect">
               <InspectPanel
                 design={design}
                 variant={variant}
                 variantId={variantId}
+                svgSrc={artworkSrc}
               />
             </Tabs.Panel>
             <Tabs.Panel value="evaluate">

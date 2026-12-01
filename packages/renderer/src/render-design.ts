@@ -7,6 +7,7 @@ import type {
   NormalizedArtifact,
   RenderRequest,
 } from "@motif/core";
+import type { ConstructionGraph } from "@motif/geometry";
 
 import {
   adaptRenderOutput,
@@ -28,6 +29,8 @@ export interface RenderDesignResult {
   artifact: NormalizedArtifact;
   svg?: string;
   raster?: Uint8Array;
+  /** Present when the design module returned a construction graph with SVG. */
+  construction?: ConstructionGraph;
 }
 
 /**
@@ -67,7 +70,8 @@ export function renderDesign<TArgs = Record<string, unknown>>(
   );
 
   const output = design.render(context);
-  const rawSvg = adaptRenderOutput(output, adapterId);
+  const bundle = splitRenderBundle(output);
+  const rawSvg = adaptRenderOutput(bundle.svgPayload, adapterId);
   const normalized = normalizeSvg(rawSvg);
 
   const artifact: NormalizedArtifact = {
@@ -82,7 +86,42 @@ export function renderDesign<TArgs = Record<string, unknown>>(
   return {
     artifact,
     svg: normalized.svg,
+    ...(bundle.construction !== undefined
+      ? { construction: bundle.construction }
+      : {}),
   };
+}
+
+function splitRenderBundle(output: unknown): {
+  svgPayload: unknown;
+  construction?: ConstructionGraph;
+} {
+  if (!isRecord(output)) {
+    return { svgPayload: output };
+  }
+  const svg = output.svg;
+  if (typeof svg !== "string") {
+    return { svgPayload: output };
+  }
+  const construction = output.construction;
+  return {
+    svgPayload: svg,
+    ...(isConstructionGraph(construction) ? { construction } : {}),
+  };
+}
+
+function isConstructionGraph(value: unknown): value is ConstructionGraph {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.schemaVersion !== 1) {
+    return false;
+  }
+  return Array.isArray(value.nodes);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export type Canvas2dDrawFn = (

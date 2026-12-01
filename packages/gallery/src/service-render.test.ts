@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDesignRenderRequest } from "./service-render.ts";
+import {
+  buildDesignRenderRequest,
+  pickConstructionArtifactSha256,
+} from "./service-render.ts";
 import type { GalleryDesign } from "./types.ts";
 
 const design: GalleryDesign = {
@@ -30,5 +33,41 @@ describe("buildDesignRenderRequest", () => {
     expect(JSON.stringify(first.parameters.resolvedArgs)).not.toBe(
       JSON.stringify(second.parameters.resolvedArgs),
     );
+  });
+});
+
+describe("pickConstructionArtifactSha256", () => {
+  const digest =
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+  it("prefers construction outputs on the receipt", () => {
+    expect(
+      pickConstructionArtifactSha256({
+        id: "job-1",
+        state: "succeeded",
+        receipt: {
+          outputs: [
+            {
+              id: "construction:bbbbbbbb",
+              sha256: digest,
+              mediaType: "application/json",
+            },
+          ],
+        },
+      }),
+    ).toBe(digest);
+  });
+
+  it("falls back to diagnostics", () => {
+    expect(
+      pickConstructionArtifactSha256({
+        id: "job-2",
+        state: "succeeded",
+        receipt: {
+          diagnostics: [`construction ${digest}`],
+          outputs: [],
+        },
+      }),
+    ).toBe(digest);
   });
 });

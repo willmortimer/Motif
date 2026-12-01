@@ -1,5 +1,10 @@
 import type { GalleryArgValue, GalleryDesign } from "./types.ts";
 import { buildSelector } from "./api.ts";
+import {
+  constructionSha256FromDiagnostics,
+  toGalleryConstructionGraph,
+} from "./design-workspace/construction-graph.ts";
+import type { GalleryConstructionGraph } from "./types.ts";
 
 export const PARAM_RENDER_DEBOUNCE_MS = 200;
 
@@ -75,15 +80,20 @@ export async function fetchServiceHealth(): Promise<ServiceHealth> {
   }
 }
 
+interface JobOutputRecord {
+  id?: string;
+  sha256?: string;
+  mediaType?: string;
+  format?: string;
+}
+
 interface JobRecord {
   id: string;
   state: string;
+  diagnostics?: string[];
   receipt?: {
-    outputs?: Array<{
-      sha256?: string;
-      mediaType?: string;
-      format?: string;
-    }>;
+    diagnostics?: string[];
+    outputs?: JobOutputRecord[];
   } | null;
   errorText?: string | null;
 }
@@ -141,6 +151,55 @@ export function pickSvgArtifactSha256(job: JobRecord): string | undefined {
       output.format === "svg",
   );
   return svg?.sha256 ?? outputs[0]?.sha256;
+}
+
+export function pickConstructionArtifactSha256(
+  job: JobRecord,
+): string | undefined {
+  const outputs = job.receipt?.outputs;
+  if (outputs) {
+    const json = outputs.find(
+      (output) =>
+        output.id?.startsWith("construction:") ||
+        (output.mediaType === "application/json" &&
+          output.id?.includes("construction")),
+    );
+    if (typeof json?.sha256 === "string" && json.sha256.length > 0) {
+      return json.sha256;
+    }
+  }
+  const diagnostics = collectJobDiagnostics(job);
+  return constructionSha256FromDiagnostics(diagnostics);
+}
+
+function collectJobDiagnostics(job: JobRecord): string[] {
+  const lines: string[] = [];
+  if (Array.isArray(job.diagnostics)) {
+    lines.push(...job.diagnostics);
+  }
+  if (Array.isArray(job.receipt?.diagnostics)) {
+    lines.push(...job.receipt.diagnostics);
+  }
+  return lines;
+}
+
+export async function fetchConstructionGraph(
+  sha256: string,
+  signal?: AbortSignal,
+): Promise<GalleryConstructionGraph | undefined> {
+  const response = await fetch(`/api/v1/artifacts/${sha256}`, {
+    ...(signal !== undefined ? { signal } : {}),
+  });
+  if (!response.ok) {
+    return undefined;
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    return undefined;
+  }
+  return toGalleryConstructionGraph(body);
 }
 
 export async function fetchArtifactObjectUrl(

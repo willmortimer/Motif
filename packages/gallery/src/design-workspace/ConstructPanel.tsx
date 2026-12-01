@@ -2,20 +2,19 @@ import { useMemo } from "react";
 
 import { EmptyState } from "../components/Layout.tsx";
 import { useGalleryViewport } from "../store.ts";
-import type { GalleryConstructionNode, GalleryDesign } from "../types.ts";
+import type { GalleryConstructionGraph, GalleryConstructionNode } from "../types.ts";
 
 interface ConstructPanelProps {
-  design: GalleryDesign;
+  construction: GalleryConstructionGraph | undefined;
 }
 
-export function ConstructPanel({ design }: ConstructPanelProps) {
+export function ConstructPanel({ construction }: ConstructPanelProps) {
   const nodes = useMemo(() => {
-    const graph = design.construction;
-    if (!graph || graph.nodes.length === 0) {
+    if (!construction || construction.nodes.length === 0) {
       return [] as readonly GalleryConstructionNode[];
     }
-    return [...graph.nodes].sort((a, b) => a.label.localeCompare(b.label));
-  }, [design.construction]);
+    return [...construction.nodes].sort((a, b) => a.label.localeCompare(b.label));
+  }, [construction]);
 
   const selectedId = useGalleryViewport((state) => state.selectedConstructionNodeId);
   const setSelectedId = useGalleryViewport(
@@ -24,7 +23,7 @@ export function ConstructPanel({ design }: ConstructPanelProps) {
 
   if (nodes.length === 0) {
     return (
-      <EmptyState message="No construction graph on this design. The server did not return named components." />
+      <EmptyState message="No construction graph for this revision. Run a service render that returns construction, or open a design module that emits one." />
     );
   }
 
