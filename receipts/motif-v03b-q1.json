@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "projects": {
+    "syntheticFixtures": {
+      "pass": true,
+      "reference": "fixtures/reconstruction/bars.png",
+      "components": 2,
+      "faithfulImplementation": "referenceId=ref_20a538956df6 referenceSha256=df386ef262d571d224c40d89c18e60a5c2c5f8b6a1083f829180431b2dc275ff size=128x128 strategy=faithful svgSha256=3da062962aa33a7ed787cae437f85ffe4e9c596c54e9d1506ea9f50cbc107672 svgBytes=529",
+      "fittedCandidate": "fit-composition",
+      "adoptedSource": "adopted-bars.design.ts",
+      "constructionNodes": [
+        "c1",
+        "c2"
+      ],
+      "smallExportBytes": 154,
+      "kageRender": "kage-mark",
+      "artifacts": {
+        "original": "receipts/q1/original.png",
+        "faithful": "receipts/q1/faithful.svg",
+        "adopted": "receipts/q1/adopted-bars.design.ts",
+        "construction": "receipts/q1/construction.json",
+        "smallExport": "receipts/q1/small-16.png"
+      }
+    },
+    "adapterExample": {
+      "pass": true,
+      "project": "examples/adapters-vector",
+      "selector": "paper-mark/Default",
+      "artifact": "paper-mark/Default.svg"
+    },
+    "realLogo": {
+      "pass": false,
+      "reason": "fixtures/reconstruction/real has no supplied PNG; a generated logo was not downloaded"
+    }
+  }
+}

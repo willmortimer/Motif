@@ -14,7 +14,11 @@ export function exposedArgs(
   };
   const out: Record<string, GalleryArgValue> = {};
   for (const [key, value] of Object.entries(merged)) {
-    if (typeof value === "number" || typeof value === "string") {
+    if (
+      typeof value === "number" ||
+      typeof value === "string" ||
+      typeof value === "boolean"
+    ) {
       out[key] = value;
     }
   }

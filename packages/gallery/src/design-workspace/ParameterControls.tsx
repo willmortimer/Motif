@@ -52,29 +52,38 @@ export function ParameterControls({
         <li key={key}>
           <label className="mb-1 block text-[0.75rem] text-paper-muted">
             {key}
+            {typeof value === "boolean" ? (
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={value}
+                onChange={(event) => {
+                  setArgOverride(selector, key, event.target.checked);
+                }}
+              />
+            ) : typeof value === "number" ? (
+              <input
+                type="number"
+                className="mt-1 w-full rounded-lg border border-line bg-ink-raised px-2 py-1.5 text-[0.9rem]"
+                value={value}
+                onChange={(event) => {
+                  const parsed = Number(event.target.value);
+                  if (Number.isFinite(parsed)) {
+                    setArgOverride(selector, key, parsed);
+                  }
+                }}
+              />
+            ) : (
+              <input
+                type="text"
+                className="mt-1 w-full rounded-lg border border-line bg-ink-raised px-2 py-1.5 text-[0.9rem]"
+                value={value}
+                onChange={(event) => {
+                  setArgOverride(selector, key, event.target.value as GalleryArgValue);
+                }}
+              />
+            )}
           </label>
-          {typeof value === "number" ? (
-            <input
-              type="number"
-              className="w-full rounded-lg border border-line bg-ink-raised px-2 py-1.5 text-[0.9rem]"
-              value={value}
-              onChange={(event) => {
-                const parsed = Number(event.target.value);
-                if (Number.isFinite(parsed)) {
-                  setArgOverride(selector, key, parsed);
-                }
-              }}
-            />
-          ) : (
-            <input
-              type="text"
-              className="w-full rounded-lg border border-line bg-ink-raised px-2 py-1.5 text-[0.9rem]"
-              value={value}
-              onChange={(event) => {
-                setArgOverride(selector, key, event.target.value as GalleryArgValue);
-              }}
-            />
-          )}
         </li>
       ))}
     </ul>

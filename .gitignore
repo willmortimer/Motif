@@ -16,6 +16,9 @@ __pycache__/
 dist/
 build/
 coverage/
+test-results/
+playwright-report/
+blob-report/
 *.tsbuildinfo
 .turbo/
 .vite/

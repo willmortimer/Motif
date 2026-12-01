@@ -5,7 +5,11 @@ export interface GalleryDesignSummary {
   title: string;
   sourcePath: string;
   adapter?: string;
-  variants: VariantSummary[];
+  variants: Array<
+    VariantSummary & {
+      args?: Record<string, string | number | boolean>;
+    }
+  >;
   canvas: {
     width: number;
     height: number;

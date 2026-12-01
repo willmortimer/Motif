@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": "c1",
+      "kind": "polygon",
+      "children": [],
+      "parameters": {
+        "vertexCount": 4
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "polygon",
+      "children": [],
+      "parameters": {
+        "vertexCount": 4
+      }
+    }
+  ],
+  "relationships": []
+}

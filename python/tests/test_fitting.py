@@ -176,6 +176,21 @@ def test_ring_is_not_a_filled_disk_without_hole() -> None:
         assert best.selectionLoss <= disk.selectionLoss
 
 
+def test_bars_are_polygons_not_a_seal() -> None:
+    """A non-radial mark must not be ranked as a sector seal."""
+    truth = _load_truth("bars.truth.json")
+    report = fit_bgra(_load_bgra("bars.png"))
+    best = report.best
+    assert best is not None
+    assert best.kind == "composition"
+    kinds = [part["kind"] for part in best.parameters.get("primitives", [])]
+    assert kinds == truth["primitiveKinds"]
+    assert truth["radial"] is False
+    sectors = [c for c in report.candidates if c.kind == "sectors"]
+    assert sectors
+    assert all(c.selectionLoss > best.selectionLoss for c in sectors)
+
+
 def test_rectangle_and_noisy_blob_have_no_raster_fallback() -> None:
     for image in (_solid_rectangle(), _noisy_blob()):
         report = fit_bgra(image, force_multi_candidate=True)

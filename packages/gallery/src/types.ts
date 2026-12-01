@@ -1,4 +1,4 @@
-export type GalleryArgValue = number | string;
+export type GalleryArgValue = number | string | boolean;
 
 export interface GalleryConstructionNodeBounds {
   readonly x: number;

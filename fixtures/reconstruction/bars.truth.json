@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "kind": "bars",
+  "radial": false,
+  "componentCount": 2,
+  "primitiveKinds": ["polygon", "polygon"],
+  "notes": "Two separated horizontal bars. The winning composition must not be a seal or sector fit."
+}

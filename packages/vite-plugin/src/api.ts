@@ -4,7 +4,6 @@ import {
   listBoards,
   listDesigns,
   listIdentities,
-  listVariants,
   loadProject,
   type MotifProject,
 } from "@motif/project";
@@ -16,6 +15,25 @@ import type {
   GalleryDesignSummary,
   GalleryIdentitySummary,
 } from "./types.ts";
+
+function exposedParameterValues(
+  definitionArgs: Record<string, { default?: unknown }> | undefined,
+  variantArgs: Record<string, unknown> | undefined,
+): Record<string, string | number | boolean> | undefined {
+  const out: Record<string, string | number | boolean> = {};
+  for (const [key, definition] of Object.entries(definitionArgs ?? {})) {
+    const override = variantArgs?.[key];
+    const value = override !== undefined ? override : definition?.default;
+    if (
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean"
+    ) {
+      out[key] = value;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 function adapterId(adapter: unknown): string | undefined {
   if (typeof adapter === "string") {
@@ -84,7 +102,27 @@ export function buildDesignsResponse(project: MotifProject): DesignsApiResponse 
       title: summary.title,
       sourcePath: summary.sourcePath,
       ...(adapter !== undefined ? { adapter } : {}),
-      variants: listVariants(project, summary.id),
+      variants: design.variants.map((variant) => {
+        const args = exposedParameterValues(
+          design.definition.args,
+          variant.args,
+        );
+        return {
+          id: variant.id,
+          source: variant.source,
+          ...(variant.title !== undefined ? { title: variant.title } : {}),
+          ...(variant.group !== undefined ? { group: variant.group } : {}),
+          ...(variant.tags !== undefined ? { tags: variant.tags } : {}),
+          ...(variant.status !== undefined ? { status: variant.status } : {}),
+          ...(variant.exportName !== undefined
+            ? { exportName: variant.exportName }
+            : {}),
+          ...(variant.matrixId !== undefined
+            ? { matrixId: variant.matrixId }
+            : {}),
+          ...(args !== undefined ? { args } : {}),
+        };
+      }),
       canvas: {
         width: design.definition.canvas.width,
         height: design.definition.canvas.height,

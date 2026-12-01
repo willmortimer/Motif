@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from motif_server.fitting.geometry_emit import composition_document
+from motif_server.fitting.geometry_emit import bounds_from_points, composition_document
 from motif_server.fitting.models import (
     CONCENTRIC_CENTER_TOLERANCE,
     Certainty,
@@ -228,68 +228,97 @@ def _fit_scene_composition(
     if not meaningful:
         return None
 
-    fitted_parts: list[dict[str, Any]] = []
-    residuals: list[float] = []
+    chosen: list[tuple[Any, FitCandidate]] = []
     for contour in meaningful:
         if len(contour.points) < 5:
             continue
         pts = np.asarray(contour.points, dtype=np.float64)
-        circle = fit_circle_from_points(
-            pts,
-            candidate_id=f"part-{contour.componentId}",
-            allow_exact=allow_exact,
+        opencv_contour = pts.reshape(-1, 1, 2).astype(np.float32)
+        hypotheses = _without_circular_ellipses(
+            _primitive_hypotheses(
+                pts,
+                opencv_contour,
+                prefix=f"part-{contour.componentId}",
+                allow_exact=allow_exact,
+            )
         )
-        if circle is None:
+        if not hypotheses:
             continue
-        center = circle.parameters["center"]
-        radius = float(circle.parameters["radius"])
-        fitted_parts.append(
-            {
-                "componentId": contour.componentId,
-                "role": contour.role,
-                "kind": "circle",
-                "center": [float(center[0]), float(center[1])],
-                "radius": radius,
-            }
+        best = min(
+            hypotheses,
+            key=lambda candidate: (
+                round(
+                    candidate.residual / max(_scale_for_candidate(candidate), 1e-6),
+                    3,
+                ),
+                _complexity_for_kind(candidate.kind),
+            ),
         )
-        residuals.append(circle.residual)
+        chosen.append((contour, best))
 
-    if not fitted_parts:
+    if not chosen:
         return None
 
-    shared_center = _share_concentric_centers(fitted_parts)
+    fitted_parts: list[dict[str, Any]] = []
+    residuals: list[float] = []
+    scales: list[float] = []
+    for contour, best in chosen:
+        part: dict[str, Any] = {
+            "componentId": contour.componentId,
+            "role": contour.role,
+            "kind": best.kind,
+        }
+        for key, value in best.parameters.items():
+            if key == "vertices" and isinstance(value, list):
+                part["vertexCount"] = len(value)
+                continue
+            part[key] = value
+        fitted_parts.append(part)
+        residuals.append(best.residual)
+        scales.append(max(_scale_for_candidate(best), 1e-6))
+
+    circle_like = all(part["kind"] in {"circle", "arc"} for part in fitted_parts)
+    shared_center = _share_concentric_centers(fitted_parts) if circle_like else None
     hole_count = sum(1 for p in fitted_parts if p["role"] == "hole")
     island_count = sum(1 for p in fitted_parts if p["role"] == "island")
     outer_count = sum(1 for p in fitted_parts if p["role"] == "outer")
 
-    filled = [
-        ((float(p["center"][0]), float(p["center"][1])), float(p["radius"]))
-        for p in fitted_parts
-        if p["role"] == "outer"
-    ]
-    holes = [
-        ((float(p["center"][0]), float(p["center"][1])), float(p["radius"]))
-        for p in fitted_parts
-        if p["role"] == "hole"
-    ]
-    islands = [
-        ((float(p["center"][0]), float(p["center"][1])), float(p["radius"]))
-        for p in fitted_parts
-        if p["role"] == "island"
-    ]
-    geometry = composition_document(
-        "fit-composition",
-        filled=filled,
-        holes=holes,
-        islands=islands,
-    )
+    if circle_like:
+        filled = [
+            ((float(p["center"][0]), float(p["center"][1])), float(p["radius"]))
+            for p in fitted_parts
+            if p["role"] == "outer"
+        ]
+        holes = [
+            ((float(p["center"][0]), float(p["center"][1])), float(p["radius"]))
+            for p in fitted_parts
+            if p["role"] == "hole"
+        ]
+        islands = [
+            ((float(p["center"][0]), float(p["center"][1])), float(p["radius"]))
+            for p in fitted_parts
+            if p["role"] == "island"
+        ]
+        geometry = composition_document(
+            "fit-composition",
+            filled=filled,
+            holes=holes,
+            islands=islands,
+        )
+    else:
+        geometry = _merge_part_geometry(
+            "fit-composition",
+            [best.geometry for _, best in chosen],
+        )
 
     residual = float(np.mean(residuals)) if residuals else 1.0
-    scale = max((float(p["radius"]) for p in fitted_parts), default=1.0)
-    fidelity = residual / max(scale, 1e-6)
-    # Shared center reduces free parameters relative to independent circles.
-    free_centers = 1.0 if shared_center is not None else float(len(fitted_parts))
-    complexity = free_centers + float(len(fitted_parts))
+    fidelity = float(np.mean([r / s for r, s in zip(residuals, scales, strict=True)]))
+    free_centers = 1.0 if shared_center is not None else float(
+        sum(1 for p in fitted_parts if p["kind"] in {"circle", "arc"})
+    )
+    complexity = free_centers + float(
+        sum(_complexity_for_kind(str(p["kind"])) for p in fitted_parts)
+    )
     topology = _topology_mismatch(
         scene,
         hypothesized_holes=hole_count,
@@ -332,6 +361,51 @@ def _fit_scene_composition(
         geometry=geometry,
         selectionLoss=round(loss, 6),
     )
+
+
+def _without_circular_ellipses(hypotheses: list[FitCandidate]) -> list[FitCandidate]:
+    """A near-equal-axis ellipse is the circle hypothesis, not a second shape."""
+    if not any(candidate.kind == "circle" for candidate in hypotheses):
+        return hypotheses
+    kept: list[FitCandidate] = []
+    for candidate in hypotheses:
+        if candidate.kind != "ellipse":
+            kept.append(candidate)
+            continue
+        radii = candidate.parameters.get("radii") or [0.0, 0.0]
+        minor = max(min(float(radii[0]), float(radii[1])), 1e-6)
+        aspect = max(float(radii[0]), float(radii[1])) / minor
+        if aspect < 1.08:
+            continue
+        kept.append(candidate)
+    return kept
+
+
+def _merge_part_geometry(doc_id: str, documents: list[dict[str, Any]]) -> dict[str, Any]:
+    """Concatenate per-contour geometry when the parts are not concentric circles."""
+    paths: list[dict[str, Any]] = []
+    points: list[tuple[float, float]] = []
+    for index, document in enumerate(documents):
+        for path in document.get("paths") or []:
+            copied = dict(path)
+            copied["id"] = f"{doc_id}:part#{index}:{path.get('id', 'path')}"
+            paths.append(copied)
+            for segment in path.get("segments") or []:
+                point = segment.get("to") if isinstance(segment, dict) else None
+                if isinstance(point, list) and len(point) >= 2:
+                    points.append((float(point[0]), float(point[1])))
+        bounds = document.get("bounds") or {}
+        if "width" in bounds and "height" in bounds:
+            x = float(bounds.get("x", 0.0))
+            y = float(bounds.get("y", 0.0))
+            points.append((x, y))
+            points.append((x + float(bounds["width"]), y + float(bounds["height"])))
+    return {
+        "schemaVersion": 1,
+        "id": doc_id,
+        "paths": paths,
+        "bounds": bounds_from_points(points),
+    }
 
 
 def _share_concentric_centers(parts: list[dict[str, Any]]) -> tuple[float, float] | None:
