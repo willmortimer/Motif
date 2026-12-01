@@ -3,23 +3,35 @@
   "version": "0.0.0",
   "description": "Motif Svelte adapter — SSR Svelte components to SVG for deterministic renders.",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "files": ["src"],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
-  "peerDependencies": { "svelte": ">=5" },
-  "peerDependenciesMeta": { "svelte": { "optional": true } },
+  "peerDependencies": {
+    "svelte": ">=5"
+  },
+  "peerDependenciesMeta": {
+    "svelte": {
+      "optional": true
+    }
+  },
   "dependencies": {
     "@motif/core": "workspace:*",
     "@motif/renderer": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.15.30",
+    "@types/node": "catalog:",
     "svelte": "^5.28.2",
-    "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

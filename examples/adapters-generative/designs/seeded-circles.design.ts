@@ -1,3 +1,4 @@
+import type { P5Sketch } from "@motif/adapter-p5";
 import { defineDesign, defineVariant } from "motif";
 
 interface SeededCirclesArgs {
@@ -21,7 +22,7 @@ export default defineDesign<SeededCirclesArgs>({
     hue: { type: "number", default: 200, min: 0, max: 360, step: 1 },
   },
   render(ctx) {
-    return (p) => {
+    const sketch: P5Sketch = (p) => {
       p.setup = () => {
         p.colorMode(p.HSB, 360, 100, 100, 100);
       };
@@ -40,6 +41,7 @@ export default defineDesign<SeededCirclesArgs>({
         }
       };
     };
+    return sketch;
   },
 });
 

@@ -6,3 +6,21 @@ allowBuilds:
   canvas: true
   esbuild: true
   gl: true
+
+# Shared version pins. Packages reference these via the `catalog:` protocol.
+# `prefer` keeps `pnpm add` aligned with the catalog without hard-failing on
+# range-compatible Renovate-style lockfile updates (strict string-matches).
+catalogMode: prefer
+catalog:
+  typescript: ^7.0.2
+  vite: ^8.4.0
+  vitest: ^5.1.2
+  "@types/node": ^24.10.1
+  tsx: ^4.23.15
+  zod: ^4.6.7
+  sharp: ^0.35.6
+  puppeteer-core: ^25.19.0
+  react: ^19.3.1
+  react-dom: ^19.3.1
+  "@types/react": ^19.2.7
+  "@types/react-dom": ^19.3.0

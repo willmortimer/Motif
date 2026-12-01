@@ -1,3 +1,4 @@
+import type { Canvas2dDrawFn } from "@motif/adapter-canvas";
 import { defineDesign, defineVariant } from "motif";
 
 interface GradientGridArgs {
@@ -20,7 +21,7 @@ export default defineDesign<GradientGridArgs>({
   },
   render(ctx) {
     const accent = String(ctx.args.accent);
-    return (canvasCtx, size) => {
+    const draw: Canvas2dDrawFn = (canvasCtx, size) => {
       const gradient = canvasCtx.createLinearGradient(0, 0, size.width, size.height);
       gradient.addColorStop(0, "#111111");
       gradient.addColorStop(1, accent);
@@ -43,6 +44,7 @@ export default defineDesign<GradientGridArgs>({
         canvasCtx.stroke();
       }
     };
+    return draw;
   },
 });
 

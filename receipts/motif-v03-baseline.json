@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "kind": "motif-v03-baseline",
+  "recordedAt": "2026-11-30T19:12:00-08:00",
+  "head": "bf1c45cd55a44ad5bc841579e0797c9edbc16942",
+  "upstream": "origin/main",
+  "aheadOfUpstream": 1,
+  "workingTree": "dirty",
+  "preservationCommit": {
+    "status": "blocked",
+    "reason": "1Password op-ssh-sign returned 'failed to fill whole buffer' and did not produce a signature. commit.gpgsign remains enabled."
+  },
+  "toolchain": {
+    "node": "24.18.0",
+    "pnpm": "11.13.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.4",
+    "gallery": "preact",
+    "cache": "json-index",
+    "python": false,
+    "rust": false
+  },
+  "verify": {
+    "command": "mise run verify",
+    "status": "failed",
+    "existingDefects": [
+      {
+        "id": "smoke-mcp-unpackaged",
+        "summary": "scripts/smoke-pack.mjs does not pack @motif/mcp, while packages/motif depends on it. The smoke consumer then 404s against registry.npmjs.org."
+      },
+      {
+        "id": "verify-sibling-sigterm",
+        "summary": "When the smoke task failed, mise terminated the in-flight typecheck and test tasks with SIGTERM, so the verify run is not a complete typecheck or test receipt."
+      },
+      {
+        "id": "ico-encode-timeout",
+        "summary": "pnpm test stopped at @motif/renderer: recipes.test.ts 'encodes a multi-size ICO' exceeded the 5000ms vitest timeout. 11+7+3+33 other tests in core, cache, project, and renderer had passed. Later packages did not run because pnpm stops on the first failure."
+      }
+    ],
+    "partialPassesBeforeSignal": {
+      "@motif/core": "11 passed",
+      "@motif/cache": "7 passed",
+      "@motif/project": "3 passed",
+      "@motif/renderer validate": "5 passed",
+      "@motif/renderer boards": "4 passed",
+      "@motif/renderer adapters": "4 passed",
+      "@motif/renderer inspect": "4 passed",
+      "@motif/renderer export": "3 passed",
+      "@motif/renderer renderer.test": "8 passed"
+    }
+  },
+  "regressions": []
+}

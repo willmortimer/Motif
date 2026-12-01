@@ -1,3 +1,4 @@
+/// <reference path="./paper-jsdom.d.ts" />
 /**
  * @motif/adapter-paper — Paper.js vector authoring helpers.
  *

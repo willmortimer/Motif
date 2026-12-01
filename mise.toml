@@ -1,6 +1,9 @@
 [tools]
-node = "24.18.0"
+node = "24.22.1"
 pnpm = "11.13.0"
+python = "3.13"
+uv = "0.11.21"
+rust = "1.100.0"
 
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
@@ -61,12 +64,11 @@ arg "[vitest_args]" var=#true help="Extra args forwarded to vitest"
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-if [ -n "${usage_vitest_args:-}" ]; then
-  eval "extra=($usage_vitest_args)"
-  pnpm --filter "${usage_pkg:?}" test -- "${extra[@]}"
-else
-  pnpm --filter "${usage_pkg:?}" test
-fi
+# Forward optional vitest args without eval. usage var=#true is space-joined.
+set -f
+set -- ${usage_vitest_args:-}
+set +f
+pnpm --filter "${usage_pkg:?}" test -- "$@"
 '''
 
 [tasks."typecheck:pkg"]

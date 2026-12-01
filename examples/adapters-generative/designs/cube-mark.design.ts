@@ -1,4 +1,4 @@
-import { defaultCubeScene } from "@motif/adapter-three";
+import { defaultCubeScene, type ThreeSvgSceneFn } from "@motif/adapter-three";
 import { defineDesign, defineVariant } from "motif";
 
 interface CubeMarkArgs {
@@ -21,9 +21,10 @@ export default defineDesign<CubeMarkArgs>({
   },
   render(ctx) {
     const hue = Number(ctx.args.hue);
-    return ({ scene }) => {
+    const paint: ThreeSvgSceneFn = ({ scene }) => {
       defaultCubeScene({ scene, hue });
     };
+    return paint;
   },
 });
 

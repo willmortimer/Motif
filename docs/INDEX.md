@@ -35,6 +35,8 @@ From the docs pack (see [14](14_OPEN_QUESTIONS_AND_DECISIONS.md) for open items)
 - **JSON cache index first** — SQLite when board graphs / provenance need it.
 - **No cloud / no native desktop / no Figma editor** in initial scope.
 
+v0.3 replaces the Preact gallery, the JSON cache, and the "v0.3 = generative/WebGL" roadmap label. Those decisions live in [adr/](adr/) and [20_V0_3_SPRINT.md](20_V0_3_SPRINT.md). Historical bullets above stay as the v0.1/v0.2 record.
+
 ## Spec index
 
 | Doc | Topic |
@@ -58,5 +60,6 @@ From the docs pack (see [14](14_OPEN_QUESTIONS_AND_DECISIONS.md) for open items)
 | [17_PRIOR_ART_AND_PATTERNS.md](17_PRIOR_ART_AND_PATTERNS.md) | Prior art and patterns |
 | [18_V0_1_SPRINT.md](18_V0_1_SPRINT.md) | v0.1 sprint checklist |
 | [19_V0_2_SPRINT.md](19_V0_2_SPRINT.md) | v0.2 sprint checklist |
+| [20_V0_3_SPRINT.md](20_V0_3_SPRINT.md) | v0.3 vector workbench |
 | [AGENTS.md](AGENTS.md) | Generated user-repo agent template |
 | [MANIFEST.json](MANIFEST.json) | Docs pack manifest |

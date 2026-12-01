@@ -1,4 +1,8 @@
-import { defaultCubeWebglScene, isWebglAvailable } from "@motif/adapter-three";
+import {
+  defaultCubeWebglScene,
+  isWebglAvailable,
+  type ThreeWebglSceneFn,
+} from "@motif/adapter-three";
 import { defineDesign, defineVariant } from "motif";
 
 interface CubeGlowArgs {
@@ -21,9 +25,10 @@ export default defineDesign<CubeGlowArgs>({
   },
   render(ctx) {
     const hue = Number(ctx.args.hue);
-    return ({ scene }) => {
+    const paint: ThreeWebglSceneFn = ({ scene }) => {
       defaultCubeWebglScene({ scene, hue });
     };
+    return paint;
   },
 });
 

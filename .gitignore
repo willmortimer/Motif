@@ -4,8 +4,13 @@ tmp/
 examples/from-existing-*/
 examples/FROM_EXISTING.md
 
+# --- Wave worktrees (local only) ---
+.worktrees/
+
 # --- Dependencies / build ---
 node_modules/
+native/**/target/
+**/.venv/
 dist/
 build/
 coverage/

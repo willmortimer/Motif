@@ -1,3 +1,4 @@
+/// <reference path="./svgdom.d.ts" />
 /**
  * @motif/adapter-svgjs — SVG.js vector authoring helpers.
  *
