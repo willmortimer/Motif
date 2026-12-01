@@ -1,4 +1,4 @@
-"""Stable error codes for reconstruction / study.generate jobs."""
+"""Stable error codes for reconstruction study operations."""
 
 from __future__ import annotations
 
