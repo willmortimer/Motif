@@ -1,8 +1,20 @@
+import { spawn } from "node:child_process";
+import path from "node:path";
+
 import { loadProject, listBoards, listDesigns } from "@motif/project";
-import { listRegisteredAdapters } from "@motif/renderer";
+import {
+  listRegisteredAdapters,
+  motifSvgVersion,
+  type MotifSvgVersion,
+} from "@motif/renderer";
 
 import { discoverChromeExecutable } from "../browser/discover-chrome.ts";
 import type { DoctorFlags } from "../parse-argv.ts";
+import {
+  findRepoRoot,
+  resolvePython,
+  repoRootFromHere,
+} from "../python-bin.ts";
 import { resolveMotifPackageVersions } from "../resolve-motif-versions.ts";
 import { writeJson, writeLine } from "../protocol.ts";
 
@@ -10,6 +22,12 @@ export interface DoctorChromeInfo {
   found: boolean;
   executablePath?: string;
   source?: "env" | "config" | "platform";
+}
+
+export interface DoctorTypographyInfo {
+  fonttools: boolean;
+  uharfbuzz: boolean;
+  shaping: "available" | "unavailable";
 }
 
 export interface DoctorResult {
@@ -22,6 +40,8 @@ export interface DoctorResult {
   boardsCount: number;
   chrome: DoctorChromeInfo;
   adapters: readonly string[];
+  nativeSvg: MotifSvgVersion;
+  typography?: DoctorTypographyInfo;
   error?: string;
 }
 
@@ -59,6 +79,9 @@ export async function runDoctor(
       }
     : { found: false };
 
+  const nativeSvg = motifSvgVersion();
+  const typography = await probeTypography();
+
   const ok = configFound && loadError === undefined;
   const result: DoctorResult = {
     ok,
@@ -70,6 +93,8 @@ export async function runDoctor(
     boardsCount,
     chrome,
     adapters: listRegisteredAdapters(),
+    nativeSvg,
+    ...(typography !== undefined ? { typography } : {}),
     ...(loadError !== undefined ? { error: loadError } : {}),
   };
 
@@ -97,6 +122,16 @@ export async function runDoctor(
         writeLine("Chrome: not found");
       }
       writeLine(`Adapters: ${result.adapters.join(", ")}`);
+      if (result.nativeSvg.available && result.nativeSvg.resvg !== undefined) {
+        writeLine(`motif-svg: ${result.nativeSvg.resvg}`);
+      } else {
+        writeLine("motif-svg: unavailable");
+      }
+      if (result.typography !== undefined) {
+        writeLine(
+          `Typography: fonttools=${result.typography.fonttools} shaping=${result.typography.shaping}`,
+        );
+      }
       writeLine(`Status: ${result.ok ? "ok" : "issues detected"}`);
       if (result.error !== undefined) {
         writeLine(`Error: ${result.error}`);
@@ -105,4 +140,77 @@ export async function runDoctor(
   }
 
   return result;
+}
+
+async function probeTypography(): Promise<DoctorTypographyInfo | undefined> {
+  const repoRoot = findRepoRoot(process.cwd()) ?? repoRootFromHere();
+  if (repoRoot === undefined) {
+    return undefined;
+  }
+  const pythonDir = path.join(repoRoot, "python");
+  const interpreter = resolvePython(repoRoot);
+  const existingPythonPath = process.env.PYTHONPATH;
+  const pythonPath =
+    existingPythonPath === undefined || existingPythonPath.length === 0
+      ? pythonDir
+      : `${pythonDir}${path.delimiter}${existingPythonPath}`;
+
+  const script =
+    "import json\n" +
+    "try:\n" +
+    " from motif_server.typography import shaping_probe\n" +
+    " print(json.dumps(shaping_probe()))\n" +
+    "except Exception as exc:\n" +
+    " ft=False\n" +
+    " try:\n" +
+    "  import fontTools  # noqa: F401\n" +
+    "  ft=True\n" +
+    " except Exception:\n" +
+    "  pass\n" +
+    " uh=False\n" +
+    " try:\n" +
+    "  import uharfbuzz  # noqa: F401\n" +
+    "  uh=True\n" +
+    " except Exception:\n" +
+    "  pass\n" +
+    " print(json.dumps({'fonttools':ft,'uharfbuzz':uh,'shaping':'available' if uh else 'unavailable'}))\n";
+
+  return new Promise((resolve) => {
+    const child = spawn(interpreter, ["-c", script], {
+      cwd: pythonDir,
+      env: {
+        ...process.env,
+        PYTHONPATH: pythonPath,
+        PYTHONDONTWRITEBYTECODE: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    child.stdout?.on("data", (chunk: Buffer | string) => {
+      stdout += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    });
+    child.on("error", () => {
+      resolve(undefined);
+    });
+    child.on("close", (code) => {
+      if (code !== 0) {
+        resolve(undefined);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(stdout.trim()) as DoctorTypographyInfo;
+        if (
+          typeof parsed.fonttools === "boolean" &&
+          typeof parsed.uharfbuzz === "boolean" &&
+          (parsed.shaping === "available" || parsed.shaping === "unavailable")
+        ) {
+          resolve(parsed);
+          return;
+        }
+      } catch {
+        // ignore malformed probe output
+      }
+      resolve(undefined);
+    });
+  });
 }

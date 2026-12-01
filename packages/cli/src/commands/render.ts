@@ -22,6 +22,7 @@ import {
 } from "../render-cache.ts";
 import { requireRenderedSvg } from "../require-rendered-svg.ts";
 import { requireSingleSelectorMatch } from "../resolve-selector.ts";
+import { runServiceRender } from "./render-service.ts";
 
 export type { RenderCacheStatus };
 
@@ -77,6 +78,9 @@ export async function runRender(
   flags: RenderFlags,
   options: { emit?: boolean } = {},
 ): Promise<RenderResult> {
+  if (flags.service === true) {
+    return runServiceRender(flags, options);
+  }
   const emit = options.emit ?? true;
   const project = await loadProjectCli(flags.root ?? process.cwd());
   const match = requireSingleSelectorMatch(project, flags.selector);

@@ -12,8 +12,11 @@ import { runInit } from "./commands/init.ts";
 import { runInspect } from "./commands/inspect.ts";
 import { runList } from "./commands/list.ts";
 import { runMatrix } from "./commands/matrix.ts";
+import { runJobList } from "./commands/job.ts";
 import { runMcp } from "./commands/mcp.ts";
+import { runProjectMigrate } from "./commands/project.ts";
 import { runRender } from "./commands/render.ts";
+import { runServe } from "./commands/serve.ts";
 import { runValidate } from "./commands/validate.ts";
 import { ExitCode } from "./exit-codes.ts";
 import { parseArgv } from "./parse-argv.ts";
@@ -35,8 +38,11 @@ export { runInit } from "./commands/init.ts";
 export { runInspect } from "./commands/inspect.ts";
 export { runList } from "./commands/list.ts";
 export { runMatrix } from "./commands/matrix.ts";
+export { runJobList } from "./commands/job.ts";
 export { runMcp } from "./commands/mcp.ts";
+export { runProjectMigrate } from "./commands/project.ts";
 export { runRender } from "./commands/render.ts";
+export { runServe } from "./commands/serve.ts";
 export { runValidate } from "./commands/validate.ts";
 export {
   createMotifMcpServer,
@@ -121,6 +127,14 @@ export async function runCli(argv: string[]): Promise<number> {
       }
       case "mcp":
         await runMcp(parsed.flags);
+        return ExitCode.Ok;
+      case "serve":
+        return await runServe(parsed.flags);
+      case "job":
+        await runJobList(parsed.flags);
+        return ExitCode.Ok;
+      case "project":
+        await runProjectMigrate(parsed.flags);
         return ExitCode.Ok;
       default: {
         const exhaustive: never = parsed;

@@ -18,7 +18,10 @@ export type CliCommandName =
   | "graph"
   | "baseline"
   | "ci"
-  | "mcp";
+  | "mcp"
+  | "serve"
+  | "job"
+  | "project";
 
 export interface GlobalFlags {
   json: boolean;
@@ -46,7 +49,21 @@ export interface RenderFlags extends GlobalFlags {
   formats: RenderFormat[];
   out: string | undefined;
   optimize: boolean;
+  /** Post design.render to the loopback service. Default render stays in-process. */
+  service?: boolean;
+  servicePort?: number;
 }
+
+export interface ServeFlags extends GlobalFlags {
+  host: string | undefined;
+  port: number | undefined;
+}
+
+export interface JobListFlags extends GlobalFlags {
+  port: number | undefined;
+}
+
+export type ProjectMigrateFlags = GlobalFlags;
 
 export interface DevFlags extends GlobalFlags {
   host: string | undefined;
@@ -128,7 +145,10 @@ export type ParsedCli =
   | { command: "graph"; flags: GraphFlags }
   | { command: "baseline"; flags: BaselineFlags }
   | { command: "ci"; flags: CiFlags }
-  | { command: "mcp"; flags: McpFlags };
+  | { command: "mcp"; flags: McpFlags }
+  | { command: "serve"; flags: ServeFlags }
+  | { command: "job"; flags: JobListFlags }
+  | { command: "project"; flags: ProjectMigrateFlags };
 
 const SUPPORTED_RENDER_FORMATS = new Set<RenderFormat>([
   "svg",
@@ -140,7 +160,7 @@ const SUPPORTED_RENDER_FORMATS = new Set<RenderFormat>([
 const SUPPORTED_DIFF_MODES = new Set<DiffMode>(["pixel", "alpha", "bounds"]);
 
 const USAGE =
-  "Usage: motif <init|list|inspect|render|dev|board|capture|validate|export|matrix|diff|doctor|clean|graph|baseline|ci|mcp> [options]";
+  "Usage: motif <init|list|inspect|render|dev|board|capture|validate|export|matrix|diff|doctor|clean|graph|baseline|ci|mcp|serve|job|project> [options]";
 
 const HELP_TEXT = `${USAGE}
 
@@ -149,6 +169,7 @@ Commands:
   list                 List designs, variants, and boards [--tag|--status]
   inspect <selector>   Show design metadata (--schema for args)
   render <selector>    Render SVG/PNG/WebP/JPEG/AVIF to .motif/output
+                       --service posts design.render to the loopback API
   dev                  Start the local Preact gallery
   board <id>           brand-theme | contact-sheet | identity-comparison | safe-area | app-mockup | project boards
   capture <selector>   Screenshot Motif /render (or --url for Storybook/external)
@@ -163,6 +184,9 @@ Commands:
   baseline update|status  Update or inspect .motif/baseline snapshots
   ci                   Write CI/PR artifact bundle under .motif/ci/
   mcp                  Start Motif MCP stdio server
+  serve                Start the loopback API on 127.0.0.1:4781
+  job list             List jobs from the loopback API
+  project migrate      Import the legacy cache without starting the API
 
 Global flags: --json  --root <path>`;
 
@@ -263,10 +287,13 @@ export function parseArgv(argv: string[]): ParsedCli {
     command !== "graph" &&
     command !== "baseline" &&
     command !== "ci" &&
-    command !== "mcp"
+    command !== "mcp" &&
+    command !== "serve" &&
+    command !== "job" &&
+    command !== "project"
   ) {
     throw new CliError(
-      `Unknown command "${command}". Expected init, list, inspect, render, dev, board, capture, validate, export, matrix, diff, doctor, clean, graph, baseline, ci, or mcp.`,
+      `Unknown command "${command}". Expected init, list, inspect, render, dev, board, capture, validate, export, matrix, diff, doctor, clean, graph, baseline, ci, mcp, serve, job, or project.`,
       ExitCode.Usage,
     );
   }
@@ -280,6 +307,7 @@ export function parseArgv(argv: string[]): ParsedCli {
   let formats: RenderFormat[] = ["svg"];
   let out: string | undefined;
   let optimize = false;
+  let service = false;
   let host: string | undefined;
   let port: number | undefined;
   let design: string | undefined;
@@ -318,6 +346,15 @@ export function parseArgv(argv: string[]): ParsedCli {
           );
         }
         optimize = true;
+        break;
+      case "--service":
+        if (command !== "render") {
+          throw new CliError(
+            "--service is only valid with render",
+            ExitCode.Usage,
+          );
+        }
+        service = true;
         break;
       case "--url": {
         if (command !== "capture") {
@@ -551,7 +588,7 @@ export function parseArgv(argv: string[]): ParsedCli {
       const selector = positionals[0];
       if (selector === undefined) {
         throw new CliError(
-          "Usage: motif render <design/variant|tag:…|status:…> [--format svg,png,webp,jpeg,avif] [--optimize] [--out dir] [--json]",
+          "Usage: motif render <design/variant|tag:…|status:…> [--format svg,png,webp,jpeg,avif] [--optimize] [--out dir] [--service] [--json]",
           ExitCode.Usage,
         );
       }
@@ -564,9 +601,12 @@ export function parseArgv(argv: string[]): ParsedCli {
       if (schema) {
         throw new CliError("render does not accept --schema", ExitCode.Usage);
       }
-      if (host !== undefined || port !== undefined) {
+      if (host !== undefined) {
+        throw new CliError("render does not accept --host", ExitCode.Usage);
+      }
+      if (port !== undefined && !service) {
         throw new CliError(
-          "render does not accept --host or --port",
+          "render does not accept --port without --service",
           ExitCode.Usage,
         );
       }
@@ -584,7 +624,15 @@ export function parseArgv(argv: string[]): ParsedCli {
       }
       return {
         command: "render",
-        flags: { ...globals, selector, formats, out, optimize },
+        flags: {
+          ...globals,
+          selector,
+          formats,
+          out,
+          optimize,
+          service,
+          ...(port !== undefined ? { servicePort: port } : {}),
+        },
       };
     }
     case "dev": {
@@ -988,6 +1036,62 @@ export function parseArgv(argv: string[]): ParsedCli {
         );
       }
       return { command: "mcp", flags: globals };
+    }
+    case "serve": {
+      if (positionals.length > 0) {
+        throw new CliError(
+          `Unexpected argument "${positionals[0]}". Usage: motif serve [--port n] [--root dir]`,
+          ExitCode.Usage,
+        );
+      }
+      return {
+        command: "serve",
+        flags: { ...globals, host, port },
+      };
+    }
+    case "job": {
+      const action = positionals[0];
+      if (action !== "list") {
+        throw new CliError(
+          "Usage: motif job list [--json] [--port n] [--root dir]",
+          ExitCode.Usage,
+        );
+      }
+      if (positionals.length > 1) {
+        throw new CliError(
+          `Unexpected argument "${positionals[1]}"`,
+          ExitCode.Usage,
+        );
+      }
+      if (host !== undefined) {
+        throw new CliError("job list does not accept --host", ExitCode.Usage);
+      }
+      return {
+        command: "job",
+        flags: { ...globals, port },
+      };
+    }
+    case "project": {
+      const action = positionals[0];
+      if (action !== "migrate") {
+        throw new CliError(
+          "Usage: motif project migrate [--json] [--root dir]",
+          ExitCode.Usage,
+        );
+      }
+      if (positionals.length > 1) {
+        throw new CliError(
+          `Unexpected argument "${positionals[1]}"`,
+          ExitCode.Usage,
+        );
+      }
+      if (host !== undefined || port !== undefined) {
+        throw new CliError(
+          "project migrate does not accept --host or --port",
+          ExitCode.Usage,
+        );
+      }
+      return { command: "project", flags: globals };
     }
     default: {
       const exhaustive: never = command;

@@ -7,7 +7,7 @@ import {
   createCache,
   makeRenderCacheKey,
   readIndex,
-  writeIndex,
+  UncacheableRenderError,
   type RenderCacheKeyInput,
 } from "./index.ts";
 
@@ -22,10 +22,49 @@ afterEach(async () => {
   }
 });
 
-async function tempCacheRoot(): Promise<string> {
+async function tempProject(): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "motif-cache-"));
   tempDirs.push(dir);
+  await mkdir(path.join(dir, ".motif", "cache"), { recursive: true });
   return dir;
+}
+
+function cacheDir(projectRoot: string): string {
+  return path.join(projectRoot, ".motif", "cache");
+}
+
+async function expectMissing(filePath: string): Promise<void> {
+  try {
+    await stat(filePath);
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code: unknown }).code === "ENOENT"
+    ) {
+      return;
+    }
+    throw error;
+  }
+  throw new Error(`expected ${filePath} to be missing`);
+}
+
+async function withInterpreter(
+  interpreter: string,
+  run: () => Promise<void>,
+): Promise<void> {
+  const previous = process.env.MOTIF_PYTHON;
+  process.env.MOTIF_PYTHON = interpreter;
+  try {
+    await run();
+  } finally {
+    if (previous === undefined) {
+      delete process.env.MOTIF_PYTHON;
+    } else {
+      process.env.MOTIF_PYTHON = previous;
+    }
+  }
 }
 
 function baseKeyInput(
@@ -73,7 +112,7 @@ describe("makeRenderCacheKey", () => {
   });
 
   it("supports path+mtime source identity", async () => {
-    const root = await tempCacheRoot();
+    const root = await tempProject();
     const sourcePath = path.join(root, "mark.design.ts");
     await writeFile(sourcePath, "export const x = 1\n", "utf8");
     const mtimeMs = (await stat(sourcePath)).mtimeMs;
@@ -94,63 +133,137 @@ describe("makeRenderCacheKey", () => {
       }),
     ).not.toBe(key);
   });
+
+  it("includes optional provenance fields when they are provided", () => {
+    const base = makeRenderCacheKey(baseKeyInput());
+    const extended = baseKeyInput({
+      operationSchemaVersion: 1,
+      inputArtifactHashes: ["a".repeat(64)],
+      transitiveSourceHashes: ["b".repeat(64)],
+      references: ["mark"],
+      fontHashes: ["c".repeat(64)],
+      renderProfile: { id: "preview", format: "svg" },
+      rendererVersions: { "motif-svg": "0.0.0" },
+      parameters: { density: 1 },
+      environmentIdentity: "local",
+    });
+    const first = makeRenderCacheKey(extended);
+    expect(first).toBe(makeRenderCacheKey(extended));
+    expect(first).not.toBe(base);
+    expect(
+      makeRenderCacheKey(
+        baseKeyInput({ fontHashes: ["d".repeat(64)] }),
+      ),
+    ).not.toBe(first);
+    expect(
+      makeRenderCacheKey(baseKeyInput({ environmentIdentity: "ci" })),
+    ).not.toBe(base);
+  });
+
+  it("rejects untracked dynamic imports", () => {
+    expect(() =>
+      makeRenderCacheKey(baseKeyInput({ untrackedDynamicImports: true })),
+    ).toThrow(UncacheableRenderError);
+    expect(() =>
+      makeRenderCacheKey(
+        baseKeyInput({ untrackedDynamicImports: ["./dynamic.ts"] }),
+      ),
+    ).toThrow(/uncacheable/i);
+    const tracked = makeRenderCacheKey(
+      baseKeyInput({ untrackedDynamicImports: [] }),
+    );
+    expect(tracked).toMatch(/^[a-f0-9]{64}$/);
+    expect(tracked).not.toBe(makeRenderCacheKey(baseKeyInput()));
+  });
 });
 
-describe("createCache set/get", () => {
-  it("round-trips bytes through objects/ and index.json", async () => {
-    const root = await tempCacheRoot();
+describe("createCache", () => {
+  it("does not create index.json when Python cannot be started", async () => {
+    const project = await tempProject();
+    const root = cacheDir(project);
+    await withInterpreter(path.join(project, "missing-python"), async () => {
+      const cache = createCache(root);
+      const key = makeRenderCacheKey(baseKeyInput());
+      const entry = await cache.set(key, "<svg/>", { format: "svg" });
+      expect(entry.hash).toMatch(/^[a-f0-9]{64}$/);
+      expect(await cache.get(key)).toBeUndefined();
+      expect(await cache.materialize(key, path.join(root, "out.svg"))).toBe(
+        false,
+      );
+    });
+    await expectMissing(path.join(root, "index.json"));
+    await expectMissing(path.join(project, ".motif", "motif.sqlite"));
+  });
+
+  it("does not store untracked dynamic imports", async () => {
+    const project = await tempProject();
+    const root = cacheDir(project);
+    const cache = createCache(root);
+    await expect(
+      cache.set("dynamic", "<svg/>", { untrackedDynamicImports: ["./dyn.ts"] }),
+    ).rejects.toBeInstanceOf(UncacheableRenderError);
+    await expectMissing(path.join(root, "index.json"));
+    await expectMissing(path.join(project, ".motif", "motif.sqlite"));
+  });
+
+  it("round-trips through the Python store when the module can start", async () => {
+    const project = await tempProject();
+    const root = cacheDir(project);
     const cache = createCache(root);
     const key = makeRenderCacheKey(baseKeyInput());
     const payload = "<svg id='cached'/>";
-
     const entry = await cache.set(key, payload, { format: "svg" });
     expect(entry.hash).toMatch(/^[a-f0-9]{64}$/);
-    expect(entry.path).toBe(`objects/${entry.hash.slice(0, 2)}/${entry.hash}`);
-
-    const absoluteObject = path.join(root, entry.path);
-    expect(await readFile(absoluteObject, "utf8")).toBe(payload);
+    await expectMissing(path.join(root, "index.json"));
 
     const hit = await cache.get(key);
-    expect(hit).toBeDefined();
-    if (!hit) {
-      throw new Error("expected cache hit");
+    if (hit === undefined) {
+      await expectMissing(path.join(project, ".motif", "motif.sqlite"));
+      return;
     }
+
     expect(hit.hash).toBe(entry.hash);
     expect(new TextDecoder().decode(hit.bytes)).toBe(payload);
     expect(hit.meta).toEqual({ format: "svg" });
-
-    const index = await readIndex(root);
-    expect(index.entries[key]?.hash).toBe(entry.hash);
-  });
-
-  it("materializes a hit to a destination path", async () => {
-    const root = await tempCacheRoot();
-    const cache = createCache(root);
-    const key = makeRenderCacheKey(baseKeyInput());
-    await cache.set(key, "hello-cache");
+    expect(entry.path).toBe(
+      `objects/sha256/${entry.hash.slice(0, 2)}/${entry.hash}`,
+    );
+    const objectPath = path.join(project, ".motif", hit.path);
+    expect(await readFile(objectPath, "utf8")).toBe(payload);
 
     const destination = path.join(root, "out", "Primary.svg");
     expect(await cache.materialize(key, destination)).toBe(true);
-    expect(await readFile(destination, "utf8")).toBe("hello-cache");
+    expect(await readFile(destination, "utf8")).toBe(payload);
     expect(await cache.materialize("missing-key", destination)).toBe(false);
   });
 
-  it("readIndex / writeIndex preserve entries", async () => {
-    const root = await tempCacheRoot();
-    await mkdir(root, { recursive: true });
-    await writeIndex(root, {
-      version: 1,
-      entries: {
-        abc: {
-          hash: "deadbeef",
-          path: "objects/de/deadbeef",
-          createdAt: "2026-01-01T00:00:00.000Z",
-          meta: { format: "svg" },
+  it("readIndex parses a legacy index without writing one", async () => {
+    const project = await tempProject();
+    const root = cacheDir(project);
+    await writeFile(
+      path.join(root, "index.json"),
+      `${JSON.stringify(
+        {
+          version: 1,
+          entries: {
+            abc: {
+              hash: "deadbeef",
+              path: "objects/de/deadbeef",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              meta: { format: "svg" },
+            },
+          },
         },
-      },
-    });
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    );
 
     const index = await readIndex(root);
     expect(index.entries.abc?.path).toBe("objects/de/deadbeef");
+    const cache = createCache(root);
+    const again = await cache.readIndex();
+    expect(again.entries.abc?.hash).toBe("deadbeef");
   });
 });

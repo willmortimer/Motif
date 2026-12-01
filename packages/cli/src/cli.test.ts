@@ -43,6 +43,15 @@ const adaptersGenerativeRoot = path.resolve(
 
 const tempDirs: string[] = [];
 
+async function resetFixtureStore(): Promise<void> {
+  const motif = path.join(fixtureRoot, ".motif");
+  await Promise.all(
+    ["cache", "objects", "motif.sqlite", "motif.sqlite-wal", "motif.sqlite-shm"].map(
+      (name) => rm(path.join(motif, name), { recursive: true, force: true }),
+    ),
+  );
+}
+
 interface CapturedIo {
   code: number;
   stdout: string;
@@ -154,6 +163,7 @@ describe("parseArgv", () => {
         formats: ["svg", "png", "webp"],
         out: undefined,
         optimize: false,
+        service: false,
       },
     });
   });
@@ -697,10 +707,7 @@ describe("runRender", () => {
   it("writes hello/Primary svg with a stable hash", async () => {
     const outDir = await mkdtemp(path.join(os.tmpdir(), "motif-cli-"));
     tempDirs.push(outDir);
-    await rm(path.join(fixtureRoot, ".motif", "cache"), {
-      recursive: true,
-      force: true,
-    });
+    await resetFixtureStore();
 
     const first = await runRender(
       {
@@ -757,10 +764,7 @@ describe("runRender", () => {
   it("reports cache miss then hit for a repeated render", async () => {
     const outDir = await mkdtemp(path.join(os.tmpdir(), "motif-cli-cache-"));
     tempDirs.push(outDir);
-    await rm(path.join(fixtureRoot, ".motif", "cache"), {
-      recursive: true,
-      force: true,
-    });
+    await resetFixtureStore();
 
     const miss = await runRender(
       {
@@ -1170,7 +1174,10 @@ describe("runDoctor", () => {
     ]);
     expect(code).toBe(ExitCode.Ok);
     const parsed = expectPureJsonStdout(stdout) as Record<string, unknown>;
-    expect(Object.keys(parsed).sort()).toEqual(
+    const keys = Object.keys(parsed)
+      .filter((key) => key !== "typography")
+      .sort();
+    expect(keys).toEqual(
       [
         "adapters",
         "boardsCount",
@@ -1178,11 +1185,21 @@ describe("runDoctor", () => {
         "configFound",
         "designsCount",
         "motifPackageVersions",
+        "nativeSvg",
         "nodeVersion",
         "ok",
         "projectRoot",
       ].sort(),
     );
+    if (parsed.typography !== undefined) {
+      expect(parsed.typography).toEqual(
+        expect.objectContaining({
+          fonttools: expect.any(Boolean),
+          uharfbuzz: expect.any(Boolean),
+          shaping: expect.stringMatching(/^(available|unavailable)$/),
+        }),
+      );
+    }
   });
 
   it("reports ok:false when config is missing", async () => {

@@ -1,0 +1,170 @@
+"""Loopback FastAPI application. SQLite and job orchestration live here."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict
+
+from motif_server.api.evaluations import (
+    build_evaluations_router,
+    evaluation_not_found_handler,
+)
+from motif_server.api.host import LOOPBACK_HOST, require_loopback_host
+from motif_server.api.runner import JobRunner
+from motif_server.api.studies import (
+    StudyReceiptNotFoundError,
+    build_studies_router,
+    study_receipt_not_found_handler,
+)
+from motif_server.contracts.models import OperationRequest
+from motif_server.persistence.errors import PersistenceError
+from motif_server.persistence.evaluations import EvaluationNotFoundError
+from motif_server.persistence.jobs import (
+    JobNotFoundError,
+    get_job,
+    insert_job,
+    list_job_events,
+    list_jobs,
+    request_cancel,
+)
+from motif_server.persistence.layout import resolve_project_root
+from motif_server.persistence.legacy import migrate_legacy_cache
+
+_TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
+
+
+class MigrateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    projectRoot: str | None = None
+
+
+def create_app(
+    *,
+    project_root: Path | str,
+    host: str = LOOPBACK_HOST,
+    workers: int = 2,
+) -> FastAPI:
+    """Build the API. ``host`` must be 127.0.0.1. Workers default to a pool of 2."""
+    require_loopback_host(host)
+    root = resolve_project_root(project_root)
+    runner = JobRunner(root, workers=workers)
+    app = FastAPI(title="Motif", version="0.0.0", lifespan=_lifespan(runner))
+    app.state.project_root = root
+    app.state.bind_host = LOOPBACK_HOST
+    app.state.runner = runner
+
+    @app.exception_handler(JobNotFoundError)
+    async def _missing(_request: object, exc: JobNotFoundError) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"error": exc.message, "code": exc.code})
+
+    @app.exception_handler(EvaluationNotFoundError)
+    async def _missing_evaluation(
+        request: object, exc: EvaluationNotFoundError
+    ) -> JSONResponse:
+        return evaluation_not_found_handler(request, exc)
+
+    @app.exception_handler(StudyReceiptNotFoundError)
+    async def _missing_study(
+        request: object, exc: StudyReceiptNotFoundError
+    ) -> JSONResponse:
+        return study_receipt_not_found_handler(request, exc)
+
+    @app.exception_handler(PersistenceError)
+    async def _persistence(_request: object, exc: PersistenceError) -> JSONResponse:
+        status = 404 if exc.code == "not_found" else 400
+        return JSONResponse(status_code=status, content={"error": exc.message, "code": exc.code})
+
+    @app.get("/api/v1/health")
+    def health() -> dict[str, Any]:
+        return {"ok": True, "host": LOOPBACK_HOST}
+
+    @app.post("/api/v1/operations", status_code=202)
+    def create_operation(body: OperationRequest) -> dict[str, Any]:
+        job = insert_job(root, body)
+        return {"id": job["id"], "state": job["state"], "operation": job["operation"]}
+
+    @app.get("/api/v1/jobs")
+    def jobs() -> dict[str, Any]:
+        return {"schemaVersion": 1, "jobs": list_jobs(root)}
+
+    @app.get("/api/v1/jobs/{job_id}")
+    def job(job_id: str) -> dict[str, Any]:
+        found = get_job(root, job_id)
+        if found is None:
+            raise JobNotFoundError(job_id)
+        return found
+
+    @app.get("/api/v1/jobs/{job_id}/events")
+    def job_events(job_id: str) -> StreamingResponse:
+        if get_job(root, job_id) is None:
+            raise JobNotFoundError(job_id)
+        return StreamingResponse(
+            _event_stream(root, job_id),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.post("/api/v1/jobs/{job_id}/cancel")
+    def cancel(job_id: str) -> dict[str, Any]:
+        return request_cancel(root, job_id)
+
+    @app.post("/api/v1/projects/migrate")
+    def migrate(body: MigrateRequest | None = None) -> dict[str, Any]:
+        target = root if body is None or body.projectRoot is None else body.projectRoot
+        return {"ok": True, "receipt": migrate_legacy_cache(target)}
+
+    app.include_router(build_evaluations_router())
+    app.include_router(build_studies_router())
+
+    return app
+
+
+def _lifespan(runner: JobRunner):
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await runner.start()
+        try:
+            yield
+        finally:
+            await runner.stop()
+
+    return lifespan
+
+
+async def _event_stream(project_root: Path, job_id: str):
+    last_id = 0
+    idle = 0
+    while True:
+        events = await asyncio.to_thread(
+            list_job_events,
+            project_root,
+            job_id,
+            after_id=last_id,
+        )
+        for event in events:
+            last_id = int(event["id"])
+            idle = 0
+            yield _sse("progress", event)
+        current = await asyncio.to_thread(get_job, project_root, job_id)
+        if current is None:
+            yield _sse("error", {"error": "job was not found", "code": "not_found"})
+            return
+        if str(current["state"]) in _TERMINAL:
+            yield _sse("done", {"id": job_id, "state": current["state"]})
+            return
+        idle += 1
+        if idle >= 75:
+            idle = 0
+            yield ": keepalive\n\n"
+        await asyncio.sleep(0.2)
+
+
+def _sse(event: str, payload: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"

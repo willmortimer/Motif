@@ -1,11 +1,14 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 export const CACHE_INDEX_VERSION = 1 as const;
 
 export interface CacheIndexEntry {
   hash: string;
-  /** Path relative to the cache root, e.g. `objects/ab/abcd…`. */
+  /**
+   * Object path relative to `<project>/.motif`,
+   * e.g. `objects/sha256/ab/<sha256>`.
+   */
   path: string;
   createdAt: string;
   meta: Record<string, unknown>;
@@ -25,7 +28,8 @@ export function indexPath(cacheRoot: string): string {
 }
 
 /**
- * Read `.motif/cache/index.json`, or return an empty index if missing.
+ * Read a legacy `.motif/cache/index.json`, or return an empty index if missing.
+ * The live store does not write this file.
  */
 export async function readIndex(cacheRoot: string): Promise<CacheIndex> {
   const filePath = indexPath(cacheRoot);
@@ -39,21 +43,6 @@ export async function readIndex(cacheRoot: string): Promise<CacheIndex> {
     }
     throw error;
   }
-}
-
-/**
- * Atomically write the cache index (temp file + rename).
- */
-export async function writeIndex(
-  cacheRoot: string,
-  index: CacheIndex,
-): Promise<void> {
-  await mkdir(cacheRoot, { recursive: true });
-  const filePath = indexPath(cacheRoot);
-  const tempPath = `${filePath}.${process.pid}.tmp`;
-  const payload = `${JSON.stringify(index, null, 2)}\n`;
-  await writeFile(tempPath, payload, "utf8");
-  await rename(tempPath, filePath);
 }
 
 function normalizeIndex(value: unknown): CacheIndex {

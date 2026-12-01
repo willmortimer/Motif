@@ -1,0 +1,33 @@
+{
+  "name": "@motif/service",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Node worker for Motif design.render. One JSON operation on stdin, one JSON receipt on stdout.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@motif/contracts": "workspace:*",
+    "@motif/core": "workspace:*",
+    "@motif/project": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "tsx": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

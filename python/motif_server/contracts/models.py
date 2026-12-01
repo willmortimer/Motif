@@ -1,0 +1,250 @@
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+SchemaVersion = Literal[1]
+
+MotifOperation = Literal[
+    "design.render",
+    "board.render",
+    "svg.inspect",
+    "svg.normalize",
+    "geometry.measure",
+    "geometry.fit",
+    "reference.segment",
+    "reference.trace",
+    "study.generate",
+    "evaluation.record",
+    "artifact.qualify",
+    "identity.export",
+]
+
+MeasurementCertainty = Literal["exact", "tolerance", "raster", "inferred", "unavailable"]
+
+JobState = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+
+RenderFormat = Literal["svg", "png", "webp", "jpeg", "avif"]
+
+FillRule = Literal["nonzero", "evenodd"]
+
+ReferenceAssetKind = Literal[
+    "generated-concept",
+    "existing-artwork",
+    "style",
+    "technical",
+    "product-context",
+    "rejected",
+]
+
+EvaluationArea = Literal["engineering", "perceptual", "creative"]
+
+CacheDisposition = Literal["hit", "miss", "uncacheable"]
+
+Point = tuple[float, float]
+
+
+class _StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class MoveSegment(_StrictModel):
+    type: Literal["move"]
+    to: Point
+
+
+class LineSegment(_StrictModel):
+    type: Literal["line"]
+    to: Point
+
+
+class QuadraticSegment(_StrictModel):
+    type: Literal["quadratic"]
+    control: Point
+    to: Point
+
+
+class CubicSegment(_StrictModel):
+    type: Literal["cubic"]
+    control1: Point
+    control2: Point
+    to: Point
+
+
+class ArcSegment(_StrictModel):
+    type: Literal["arc"]
+    radii: Point
+    rotation: float
+    largeArc: bool
+    sweep: bool
+    to: Point
+
+
+class CloseSegment(_StrictModel):
+    type: Literal["close"]
+
+
+PathSegment = Annotated[
+    MoveSegment
+    | LineSegment
+    | QuadraticSegment
+    | CubicSegment
+    | ArcSegment
+    | CloseSegment,
+    Field(discriminator="type"),
+]
+
+
+class GeometryPath(_StrictModel):
+    id: str
+    segments: list[PathSegment]
+    fillRule: FillRule
+
+
+class GeometryBounds(_StrictModel):
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class GeometryDocument(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    paths: list[GeometryPath]
+    bounds: GeometryBounds
+
+
+class ArtifactRef(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    sha256: str
+    mediaType: str
+    bytes: int = Field(ge=0)
+
+
+class DesignRevision(_StrictModel):
+    schemaVersion: SchemaVersion
+    projectId: str
+    designId: str
+    variantId: str
+    sourceHash: str
+    args: dict[str, Any]
+
+
+class RenderProfile(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    width: float = Field(gt=0)
+    height: float = Field(gt=0)
+    format: RenderFormat
+    background: str | None
+    renderer: str
+    rendererVersion: str
+
+
+class OperationRequest(_StrictModel):
+    schemaVersion: SchemaVersion
+    projectId: str
+    operation: MotifOperation
+    inputs: list[str]
+    parameters: dict[str, Any]
+    profile: RenderProfile
+
+
+class OperationReceipt(_StrictModel):
+    schemaVersion: SchemaVersion
+    operation: MotifOperation
+    requestHash: str
+    cache: CacheDisposition
+    inputs: list[ArtifactRef]
+    outputs: list[ArtifactRef]
+    implementation: str
+    timingsMs: dict[str, float]
+    diagnostics: list[str]
+
+
+class ConstructionNode(_StrictModel):
+    id: str
+    kind: str
+    children: list[str]
+    parameters: dict[str, float | str | bool]
+
+
+class ConstructionGraph(_StrictModel):
+    schemaVersion: SchemaVersion
+    nodes: list[ConstructionNode]
+    relationships: list[str]
+
+
+class InspectionMeasurement(_StrictModel):
+    name: str
+    value: float | None
+    unit: str
+    certainty: MeasurementCertainty
+
+
+class InspectionReport(_StrictModel):
+    schemaVersion: SchemaVersion
+    artifactId: str
+    measurements: list[InspectionMeasurement]
+    diagnostics: list[str]
+
+
+class ReferenceAsset(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    kind: ReferenceAssetKind
+    sha256: str
+    mediaType: str
+    title: str
+
+
+class StudyDefinition(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    designId: str
+    parameter: str
+    values: list[Any]
+
+
+class EvaluationRecord(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    subjectId: str
+    area: EvaluationArea
+    gate: bool
+    summary: str
+
+
+class IdentityThemes(_StrictModel):
+    default: str
+    available: list[str]
+
+
+class IdentityDefinition(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    title: str
+    marks: dict[str, str]
+    wordmarks: dict[str, str]
+    lockups: dict[str, str]
+    themes: IdentityThemes
+    contexts: dict[str, str]
+    exportProfiles: dict[str, str]
+
+
+class ExportManifest(_StrictModel):
+    schemaVersion: SchemaVersion
+    identityId: str
+    profile: str
+    files: list[ArtifactRef]
+
+
+class JobRecord(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    operation: MotifOperation
+    state: JobState
+    diagnostics: list[str]
