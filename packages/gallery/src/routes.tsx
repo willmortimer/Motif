@@ -396,13 +396,18 @@ function CompareRoute() {
 function ReferencesRoute() {
   const designsQuery = useDesignsQuery();
   const data = designsQuery.data;
+  const { preview, setPreview } = usePreview();
   if (!data) {
     return null;
   }
   return (
     <>
       <MotifBridgeHost data={data} currentItem={null} />
-      <ReferencesPage references={data.references} />
+      <ReferencesPage
+        references={data.references}
+        preview={preview}
+        onPreviewChange={setPreview}
+      />
     </>
   );
 }
