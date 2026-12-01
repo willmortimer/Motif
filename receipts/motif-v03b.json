@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "milestone": "v0.3B",
-  "head": "pending-q2-commit",
+  "head": "e389e80",
   "done": false,
   "reason": "A supplied real generated logo was not present at fixtures/reconstruction/real/. The other gates passed. v0.3B is not complete.",
   "rows": [
