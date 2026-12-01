@@ -1,0 +1,15 @@
+{
+  "contract": "StudyDefinition",
+  "expectedHash": "a060468ee5e1cda80aa05aecf4828804a5cc0b68c05af42e0c4a71eb480d7997",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "study-1",
+    "designId": "mark",
+    "parameter": "hue",
+    "values": [
+      0,
+      120,
+      240
+    ]
+  }
+}

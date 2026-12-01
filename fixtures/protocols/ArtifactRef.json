@@ -1,0 +1,11 @@
+{
+  "contract": "ArtifactRef",
+  "expectedHash": "cd5a45a0309c260bb568c26271378d45653a1a1b3ff08d2a4b22d1bc2e1b8283",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "artifact-1",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "mediaType": "image/svg+xml",
+    "bytes": 128
+  }
+}

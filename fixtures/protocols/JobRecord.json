@@ -1,0 +1,11 @@
+{
+  "contract": "JobRecord",
+  "expectedHash": "3e278470f02d1620ae01a42d30937fb45d7e4612fef6ec94c93798bb748c08f1",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "job-1",
+    "operation": "design.render",
+    "state": "queued",
+    "diagnostics": []
+  }
+}

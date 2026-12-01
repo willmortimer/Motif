@@ -1,0 +1,15 @@
+{
+  "contract": "ConstructionNode",
+  "expectedHash": "b846d57074de4296e361ede9bb3158e3b0547ddc0b3393f1435d3111a992b8b9",
+  "payload": {
+    "id": "node-root",
+    "kind": "group",
+    "children": [
+      "node-a"
+    ],
+    "parameters": {
+      "visible": true,
+      "opacity": 1
+    }
+  }
+}

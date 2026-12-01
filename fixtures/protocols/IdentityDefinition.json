@@ -1,0 +1,31 @@
+{
+  "contract": "IdentityDefinition",
+  "expectedHash": "88a95bc87f43d133cd35e8f394f43a7d3f5d9b8fb08c2e68fdee6b607dd911a5",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "kage",
+    "title": "Kage",
+    "marks": {
+      "primary": "designs/mark.design.ts"
+    },
+    "wordmarks": {
+      "primary": "designs/wordmark.design.ts"
+    },
+    "lockups": {
+      "horizontal": "designs/lockup-horizontal.design.ts"
+    },
+    "themes": {
+      "default": "default",
+      "available": [
+        "default",
+        "mono"
+      ]
+    },
+    "contexts": {
+      "app": "product"
+    },
+    "exportProfiles": {
+      "web": "profiles/web.json"
+    }
+  }
+}

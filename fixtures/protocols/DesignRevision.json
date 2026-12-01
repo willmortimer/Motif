@@ -1,0 +1,12 @@
+{
+  "contract": "DesignRevision",
+  "expectedHash": "e1a42b16472c6b3198b6170f1740748d0a2e35a49015ad80c21d026305ba58fc",
+  "payload": {
+    "schemaVersion": 1,
+    "projectId": "demo",
+    "designId": "mark",
+    "variantId": "default",
+    "sourceHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "args": {}
+  }
+}

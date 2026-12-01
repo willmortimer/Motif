@@ -1,0 +1,22 @@
+{
+  "contract": "ConstructionGraph",
+  "expectedHash": "95c5da4ef3b9ca88cd4e4a4de1aa677f69d7b35373d9342906a773e51e93c9e1",
+  "payload": {
+    "schemaVersion": 1,
+    "nodes": [
+      {
+        "id": "node-root",
+        "kind": "group",
+        "children": [
+          "node-a"
+        ],
+        "parameters": {
+          "visible": true
+        }
+      }
+    ],
+    "relationships": [
+      "node-root->node-a"
+    ]
+  }
+}

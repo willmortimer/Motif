@@ -1,0 +1,41 @@
+{
+  "contract": "GeometryPath",
+  "expectedHash": "75e42e13fe7fa2d47c6d49794ed53242ae559b76bc6a2829a94d0a2abc2204f5",
+  "payload": {
+    "id": "square",
+    "fillRule": "nonzero",
+    "segments": [
+      {
+        "type": "move",
+        "to": [
+          0,
+          0
+        ]
+      },
+      {
+        "type": "line",
+        "to": [
+          1,
+          0
+        ]
+      },
+      {
+        "type": "line",
+        "to": [
+          1,
+          1
+        ]
+      },
+      {
+        "type": "line",
+        "to": [
+          0,
+          1
+        ]
+      },
+      {
+        "type": "close"
+      }
+    ]
+  }
+}

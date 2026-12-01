@@ -1,0 +1,11 @@
+{
+  "contract": "PathSegment",
+  "expectedHash": "2d6df39af10dce7d721babf38af5a054f3d277226e0aa2361f162e4721e7316d",
+  "payload": {
+    "type": "line",
+    "to": [
+      1,
+      0
+    ]
+  }
+}

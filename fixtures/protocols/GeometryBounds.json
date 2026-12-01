@@ -1,0 +1,10 @@
+{
+  "contract": "GeometryBounds",
+  "expectedHash": "1216e10a20da67a2730d940b473f9226499508edce8954e36d6d319b30dda3fd",
+  "payload": {
+    "x": 0,
+    "y": 0,
+    "width": 1,
+    "height": 1
+  }
+}

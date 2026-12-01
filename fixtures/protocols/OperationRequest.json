@@ -1,0 +1,23 @@
+{
+  "contract": "OperationRequest",
+  "expectedHash": "8ebb9cfce0dbb2601e41e5f140c15a8eda1ac90bdbf0c178b2065564e529e03b",
+  "payload": {
+    "schemaVersion": 1,
+    "projectId": "demo",
+    "operation": "design.render",
+    "inputs": [
+      "designs/mark.design.ts"
+    ],
+    "parameters": {},
+    "profile": {
+      "schemaVersion": 1,
+      "id": "profile-1",
+      "width": 512,
+      "height": 512,
+      "format": "svg",
+      "background": null,
+      "renderer": "motif",
+      "rendererVersion": "0.0.0"
+    }
+  }
+}

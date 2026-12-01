@@ -1,0 +1,5 @@
+{
+  "contract": "JobState",
+  "expectedHash": "2c0a83f10ab5ec53eb77b5aafdcaf5b8d4abe3e3b8cccdf9edf563d315dd4738",
+  "payload": "queued"
+}

@@ -1,0 +1,12 @@
+{
+  "contract": "EvaluationRecord",
+  "expectedHash": "23e8a081e0cb8432f27397e76d562b35f343a16cf77b424e3567c5abfdd4afb8",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "eval-1",
+    "subjectId": "mark",
+    "area": "engineering",
+    "gate": true,
+    "summary": "Passes baseline checks."
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "contract": "InspectionReport",
+  "expectedHash": "2aa9040a1364d5dab661135d18309d70bc2e638ff370e34cdae5e4115eefbb84",
+  "payload": {
+    "schemaVersion": 1,
+    "artifactId": "artifact-1",
+    "measurements": [
+      {
+        "name": "width",
+        "value": 1,
+        "unit": "px",
+        "certainty": "exact"
+      }
+    ],
+    "diagnostics": []
+  }
+}

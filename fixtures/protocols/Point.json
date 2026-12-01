@@ -1,0 +1,8 @@
+{
+  "contract": "Point",
+  "expectedHash": "3d5812abc84c11768aa73a732c85d75dbed439188f5bb3239e9b762ea31d9862",
+  "payload": [
+    0,
+    0
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "contract": "OperationReceipt",
+  "expectedHash": "a0f1ddd43ce3912d44f008fae81fa2f561d40a247555196fc46420d346bbb2e1",
+  "payload": {
+    "schemaVersion": 1,
+    "operation": "design.render",
+    "requestHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "cache": "miss",
+    "inputs": [],
+    "outputs": [
+      {
+        "schemaVersion": 1,
+        "id": "artifact-1",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "mediaType": "image/svg+xml",
+        "bytes": 128
+      }
+    ],
+    "implementation": "motif-cli",
+    "timingsMs": {
+      "total": 12.5
+    },
+    "diagnostics": []
+  }
+}

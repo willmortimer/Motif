@@ -1,0 +1,53 @@
+{
+  "contract": "GeometryDocument",
+  "expectedHash": "433659ecb4c4ef04737187ef3a62bb0080b3e25451733eb2150f6f0ce2127573",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "geom-unit-square",
+    "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 1,
+      "height": 1
+    },
+    "paths": [
+      {
+        "id": "square",
+        "fillRule": "nonzero",
+        "segments": [
+          {
+            "type": "move",
+            "to": [
+              0,
+              0
+            ]
+          },
+          {
+            "type": "line",
+            "to": [
+              1,
+              0
+            ]
+          },
+          {
+            "type": "line",
+            "to": [
+              1,
+              1
+            ]
+          },
+          {
+            "type": "line",
+            "to": [
+              0,
+              1
+            ]
+          },
+          {
+            "type": "close"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "contract": "MotifOperation",
+  "expectedHash": "b1ec74cb5c6cd6c2e40c214669b0be00225e9b40c9ab6c2fd91fc4252f20ebe1",
+  "payload": "design.render"
+}

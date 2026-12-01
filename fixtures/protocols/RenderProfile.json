@@ -1,0 +1,14 @@
+{
+  "contract": "RenderProfile",
+  "expectedHash": "557b3d8e1dbff7f2f0e045108afdb69f8b3b91076d31692d8ec6a1de51375fa0",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "profile-1",
+    "width": 512,
+    "height": 512,
+    "format": "svg",
+    "background": null,
+    "renderer": "motif",
+    "rendererVersion": "0.0.0"
+  }
+}

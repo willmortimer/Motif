@@ -1,0 +1,12 @@
+{
+  "contract": "ReferenceAsset",
+  "expectedHash": "ae3a944be57dbfc18bfc6ee2b93a3575d36d9e1c27bf5d746b34c168af56cf44",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "ref-1",
+    "kind": "style",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "mediaType": "image/png",
+    "title": "Reference"
+  }
+}

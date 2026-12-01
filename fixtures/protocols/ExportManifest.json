@@ -1,0 +1,18 @@
+{
+  "contract": "ExportManifest",
+  "expectedHash": "0f956ce8ba3f12910224fdada232e7eecd835e111b7307eb4b1fb251bb931b7a",
+  "payload": {
+    "schemaVersion": 1,
+    "identityId": "kage",
+    "profile": "web",
+    "files": [
+      {
+        "schemaVersion": 1,
+        "id": "artifact-1",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "mediaType": "image/svg+xml",
+        "bytes": 128
+      }
+    ]
+  }
+}
