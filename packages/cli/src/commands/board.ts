@@ -31,6 +31,11 @@ import type { BoardFlags, RenderFormat } from "../parse-argv.ts";
 import { CliError, writeDiagnostic, writeJson, writeLine } from "../protocol.ts";
 import { requireRenderedSvg } from "../require-rendered-svg.ts";
 import { parseDesignSelector } from "../resolve-selector.ts";
+import {
+  boardArtifactsFromSvg,
+  fetchBoardSvgViaService,
+  toBoardResult,
+} from "./board-service.ts";
 
 export interface BoardArtifactResult {
   format: RenderFormat;
@@ -296,11 +301,66 @@ async function renderProjectBoardSvg(
   }
 }
 
+function motifServiceConfigured(): boolean {
+  const raw = process.env.MOTIF_SERVICE_URL;
+  return raw !== undefined && raw.trim().length > 0;
+}
+
 export async function runBoard(
   flags: BoardFlags,
   options: { emit?: boolean } = {},
 ): Promise<BoardResult> {
   const emit = options.emit ?? true;
+
+  if (motifServiceConfigured()) {
+    const service = await fetchBoardSvgViaService(flags);
+    const artifacts = await boardArtifactsFromSvg(service, flags.formats);
+    let pngRaster: ReturnType<typeof rasterizeSvgToPng> | undefined;
+    try {
+      for (const artifact of artifacts) {
+        if (artifact.format === "svg") {
+          await writeArtifact(artifact.absolutePath, service.svg);
+          continue;
+        }
+        pngRaster ??= rasterizeSvgToPng(service.svg, { pixelRatio: 1 });
+        if (artifact.format === "png") {
+          await writeArtifact(artifact.absolutePath, pngRaster.data);
+          continue;
+        }
+        if (artifact.format === "webp" || artifact.format === "jpeg" || artifact.format === "avif") {
+          const encoded = await encodePngToFormat(pngRaster.data, artifact.format);
+          await writeArtifact(artifact.absolutePath, encoded.data);
+        }
+      }
+    } catch (error) {
+      if (error instanceof CliError) {
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      throw new CliError(
+        `Failed to write board output: ${message}`,
+        ExitCode.Render,
+        { boardId: service.boardId },
+      );
+    }
+    const result = toBoardResult(service.boardId, artifacts);
+    if (emit) {
+      if (flags.json) {
+        writeJson({ ...result, service: true });
+      } else {
+        writeLine(`Board ${service.boardId}`);
+        for (const artifact of artifacts) {
+          writeLine(`  ${artifact.format}: ${artifact.path}`);
+          writeLine(`    hash: ${artifact.hash}`);
+        }
+      }
+      for (const artifact of artifacts) {
+        writeDiagnostic(`wrote ${artifact.absolutePath}`);
+      }
+    }
+    return result;
+  }
+
   const project = await loadProjectCli(flags.root ?? process.cwd());
   const boardId = flags.boardId;
 

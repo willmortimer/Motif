@@ -1,9 +1,10 @@
 """Bounded in-process job runner. Not Celery and not Redis.
 
-design.render stays a Node subprocess. reference.segment, reference.trace, and
-study.generate run as ``python -m motif_server.persistence.child`` so cancel
-can terminate the work. Bytes are published only after that process exits 0
-and the sha256 values match. A killed or cancelled process is not succeeded.
+design.render stays a Node subprocess. artifact.qualify runs in-process against
+stored object bytes. reference.segment, reference.trace, and study.generate run
+as ``python -m motif_server.persistence.child`` so cancel can terminate the
+work. Bytes are published only after that process exits 0 and the sha256 values
+match. A killed or cancelled process is not succeeded.
 """
 
 from __future__ import annotations
@@ -17,6 +18,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from motif_server.api.recipes import (
+    export_identity,
+    export_recipe,
+    preview_recipe,
+    qualify_identity,
+)
+from motif_server.api.binding import require_allowed_root
 from motif_server.persistence.errors import PersistenceError
 from motif_server.persistence.jobs import (
     cancel_requested,
@@ -24,7 +32,14 @@ from motif_server.persistence.jobs import (
     finish_job,
     recover_interrupted_jobs,
 )
+from motif_server.persistence.jsonutil import canonical_json
+from motif_server.api.boards import (
+    BoardRenderError,
+    board_parameters_from_request,
+    render_board,
+)
 from motif_server.persistence.staged import publish_child_result, publish_node_render
+from motif_server.qualification.artifact import qualify_stored_artifact
 
 _DEFAULT_WORKERS = 2
 _MAX_WORKERS = 4
@@ -54,8 +69,15 @@ class _ProcessResult:
 
 
 class JobRunner:
-    def __init__(self, project_root: Path, *, workers: int = _DEFAULT_WORKERS) -> None:
+    def __init__(
+        self,
+        project_root: Path,
+        *,
+        workers: int = _DEFAULT_WORKERS,
+        allowlist: tuple[Path, ...] | list[Path] | None = None,
+    ) -> None:
         self._project_root = project_root
+        self._allowlist = tuple(allowlist) if allowlist is not None else (project_root.resolve(),)
         self._workers = _bounded_workers(workers)
         self._stop = asyncio.Event()
         self._tasks: list[asyncio.Task[None]] = []
@@ -109,18 +131,184 @@ class JobRunner:
             await self._cancel(job_id)
             return
         operation = str(job["operation"])
+        foreign = self._foreign_root_error(job["request"])
+        if foreign is not None:
+            await self._fail(job_id, foreign.code, foreign.message)
+            return
         if operation == "design.render":
             await self._run_node(job_id, job["request"])
+            return
+        if operation == "artifact.qualify":
+            await self._run_qualify(job_id, job["request"])
+            return
+        if operation in ("board.render", "study.render-board"):
+            await self._run_board_render(job_id, job["request"])
+            return
+        if operation == "recipe.preview":
+            await self._run_recipe_preview(job_id, job["request"])
+            return
+        if operation == "recipe.export":
+            await self._run_recipe_export(job_id, job["request"])
+            return
+        if operation == "identity.qualify":
+            await self._run_identity_qualify(job_id, job["request"])
+            return
+        if operation == "identity.export":
+            await self._run_identity_export(job_id, job["request"])
             return
         failure_code = _CHILD_FAILURE.get(operation)
         if failure_code is not None:
             await self._run_child(job_id, job["request"], failure_code)
             return
-        # identity export stays failed-closed.
         if await self._is_cancelled(job_id):
             await self._cancel(job_id)
             return
         await self._fail(job_id, "not_implemented", f"{operation} is not implemented")
+
+    async def _run_board_render(self, job_id: str, request: dict[str, Any]) -> None:
+        if await self._is_cancelled(job_id):
+            await self._cancel(job_id)
+            return
+        try:
+            root, board_id, selector = board_parameters_from_request(
+                request, self._project_root
+            )
+            result = await asyncio.to_thread(
+                render_board,
+                root,
+                board_id=board_id,
+                selector=selector,
+            )
+        except BoardRenderError as exc:
+            await self._fail(job_id, exc.code, exc.message)
+            return
+        if await self._is_cancelled(job_id):
+            await self._cancel(job_id)
+            return
+        await asyncio.to_thread(
+            finish_job,
+            self._project_root,
+            job_id,
+            state="succeeded",
+            diagnostics=[canonical_json(result)],
+        )
+
+    async def _run_qualify(self, job_id: str, request: dict[str, Any]) -> None:
+        """Qualify stored artifact bytes in-process. Does not spawn Node."""
+        if await self._is_cancelled(job_id):
+            await self._cancel(job_id)
+            return
+        parameters = request.get("parameters")
+        if not isinstance(parameters, dict):
+            parameters = {}
+        inputs = request.get("inputs")
+        if not isinstance(inputs, list):
+            inputs = []
+        artifact_sha = parameters.get("artifactSha256")
+        if not isinstance(artifact_sha, str) or artifact_sha.strip() == "":
+            first = inputs[0] if inputs else ""
+            artifact_sha = first if isinstance(first, str) else ""
+        policy_id = parameters.get("policyId")
+        if not isinstance(policy_id, str):
+            policy_id = ""
+        try:
+            receipt = await asyncio.to_thread(
+                qualify_stored_artifact,
+                self._project_root,
+                artifact_sha,
+                policy_id,
+                parameters,
+            )
+        except Exception as exc:
+            await self._fail(job_id, "internal", str(exc))
+            return
+        if await self._is_cancelled(job_id):
+            await self._cancel(job_id)
+            return
+        # Qualifier ran: succeed even when the receipt itself failed closed.
+        await asyncio.to_thread(
+            finish_job,
+            self._project_root,
+            job_id,
+            state="succeeded",
+            diagnostics=[canonical_json(receipt)],
+        )
+
+    async def _run_recipe_preview(self, job_id: str, request: dict[str, Any]) -> None:
+        await self._run_inprocess_result(
+            job_id,
+            request,
+            lambda parameters: preview_recipe(
+                _project_root_param(parameters, self._project_root),
+                _require_str(parameters, "recipe"),
+                _require_str(parameters, "selector"),
+            ),
+        )
+
+    async def _run_recipe_export(self, job_id: str, request: dict[str, Any]) -> None:
+        await self._run_inprocess_result(
+            job_id,
+            request,
+            lambda parameters: export_recipe(
+                _project_root_param(parameters, self._project_root),
+                _require_str(parameters, "recipe"),
+                _require_str(parameters, "selector"),
+            ),
+        )
+
+    async def _run_identity_qualify(self, job_id: str, request: dict[str, Any]) -> None:
+        await self._run_inprocess_result(
+            job_id,
+            request,
+            lambda parameters: qualify_identity(
+                _project_root_param(parameters, self._project_root),
+                _require_str(parameters, "identityId"),
+                _require_str(parameters, "policyId"),
+                parameters,
+            ),
+        )
+
+    async def _run_identity_export(self, job_id: str, request: dict[str, Any]) -> None:
+        await self._run_inprocess_result(
+            job_id,
+            request,
+            lambda parameters: export_identity(
+                _project_root_param(parameters, self._project_root),
+                _require_str(parameters, "identityId"),
+                profile=_optional_str(parameters, "profile"),
+            ),
+        )
+
+    async def _run_inprocess_result(
+        self,
+        job_id: str,
+        request: dict[str, Any],
+        run: Any,
+    ) -> None:
+        if await self._is_cancelled(job_id):
+            await self._cancel(job_id)
+            return
+        parameters = request.get("parameters")
+        if not isinstance(parameters, dict):
+            parameters = {}
+        try:
+            result = await asyncio.to_thread(run, parameters)
+        except PersistenceError as exc:
+            await self._fail(job_id, exc.code or "internal", exc.message)
+            return
+        except Exception as exc:
+            await self._fail(job_id, "internal", str(exc))
+            return
+        if await self._is_cancelled(job_id):
+            await self._cancel(job_id)
+            return
+        await asyncio.to_thread(
+            finish_job,
+            self._project_root,
+            job_id,
+            state="succeeded",
+            diagnostics=[canonical_json(result)],
+        )
 
     async def _run_child(self, job_id: str, request: dict[str, Any], failure_code: str) -> None:
         if await self._is_cancelled(job_id):
@@ -326,6 +514,21 @@ class JobRunner:
             diagnostics=["cancelled"],
         )
 
+    def _foreign_root_error(self, request: dict[str, Any]) -> PersistenceError | None:
+        if not isinstance(request, dict):
+            return None
+        parameters = request.get("parameters")
+        if not isinstance(parameters, dict):
+            return None
+        raw = parameters.get("projectRoot")
+        if not isinstance(raw, str) or raw.strip() == "":
+            return None
+        try:
+            require_allowed_root(self._project_root, raw, self._allowlist)
+        except PersistenceError as exc:
+            return exc
+        return None
+
     async def _is_cancelled(self, job_id: str) -> bool:
         return await asyncio.to_thread(cancel_requested, self._project_root, job_id)
 
@@ -521,3 +724,24 @@ def _stdout_object(stdout: bytes) -> object:
         return json.loads(stdout.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None
+
+
+def _project_root_param(parameters: dict[str, Any], fallback: Path) -> Path | str:
+    value = parameters.get("projectRoot")
+    if isinstance(value, str) and value.strip() != "":
+        return value
+    return fallback
+
+
+def _require_str(parameters: dict[str, Any], key: str) -> str:
+    value = parameters.get(key)
+    if not isinstance(value, str) or value.strip() == "":
+        raise PersistenceError(f"{key} is required", "invalid_request")
+    return value
+
+
+def _optional_str(parameters: dict[str, Any], key: str) -> str | None:
+    value = parameters.get(key)
+    if isinstance(value, str) and value.strip() != "":
+        return value
+    return None

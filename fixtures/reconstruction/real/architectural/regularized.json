@@ -1,0 +1,18 @@
+{
+  "strategy": "regularized",
+  "certainty": "inferred",
+  "selectionLoss": 388.97069,
+  "diagnostics": [
+    "size=1024x1024",
+    "background=border",
+    "no embedded ICC profile; pixels used as-is from the decoder",
+    "sceneContours=866",
+    "roles=outer:505,hole:361,island:0",
+    "candidates=1661"
+  ],
+  "pathCount": 866,
+  "keptPathCount": 12,
+  "keptMinArea": 800,
+  "decision": "reject-full-fit",
+  "reason": "The fitter followed paper grain and ink splatter. The largest bounding boxes are speckles, not the lintel or the piers."
+}

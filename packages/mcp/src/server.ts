@@ -9,10 +9,15 @@ import {
 } from "./board-export.ts";
 import { compareArtifacts } from "./compare.ts";
 import { evaluateViaService } from "./evaluate.ts";
+import {
+  exportIdentityViaService,
+  qualifyIdentityViaService,
+} from "./identity-export.ts";
 import { inspectArtifact } from "./inspect.ts";
 import { listOrGetJobs } from "./jobs.ts";
 import { listDesignsViaProject } from "./list.ts";
 import { OBSERVATION_KINDS, observeDesign } from "./observe.ts";
+import { qualifyArtifact } from "./qualify.ts";
 import { getReconstructionReceipt } from "./reconstruction.ts";
 import { reconstructViaService } from "./reconstruct.ts";
 import { renderDesignViaService } from "./render.ts";
@@ -110,8 +115,25 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
   );
 
   server.tool(
+    "qualify_artifact",
+    "Qualify a stored artifact against a policy via POST /api/v1/qualify (loads bytes; not validate_artifact)",
+    {
+      artifactSha256: z.string(),
+      policyId: z.string(),
+      parameters: z.record(z.string(), z.unknown()).optional(),
+    },
+    async (args) =>
+      qualifyArtifact({
+        ...(root !== undefined ? { root } : {}),
+        artifactSha256: args.artifactSha256,
+        policyId: args.policyId,
+        ...(args.parameters !== undefined ? { parameters: args.parameters } : {}),
+      }),
+  );
+
+  server.tool(
     "render_board",
-    "Render a Motif board via the service when board.render is implemented",
+    "Render a Motif board via POST /api/v1/boards/render",
     {
       boardId: z.string(),
       design: z.string().optional(),
@@ -127,15 +149,48 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
 
   server.tool(
     "export_recipe",
-    "Run a Motif export recipe via the service when identity.export is implemented",
+    "Export a Motif recipe bundle via POST /api/v1/recipes/export",
     {
       recipe: z.string(),
       selector: z.string(),
     },
     async (args) =>
       exportRecipeViaService({
+        ...(root !== undefined ? { root } : {}),
         recipe: args.recipe,
         selector: args.selector,
+      }),
+  );
+
+  server.tool(
+    "qualify_identity",
+    "Qualify an identity definition for approved roles via POST /api/v1/identity/qualify",
+    {
+      identityId: z.string(),
+      policyId: z.string(),
+      parameters: z.record(z.string(), z.unknown()).optional(),
+    },
+    async (args) =>
+      qualifyIdentityViaService({
+        ...(root !== undefined ? { root } : {}),
+        identityId: args.identityId,
+        policyId: args.policyId,
+        ...(args.parameters !== undefined ? { parameters: args.parameters } : {}),
+      }),
+  );
+
+  server.tool(
+    "export_identity",
+    "Export approved identity role artifacts via POST /api/v1/identity/export",
+    {
+      identityId: z.string(),
+      profile: z.string().optional(),
+    },
+    async (args) =>
+      exportIdentityViaService({
+        ...(root !== undefined ? { root } : {}),
+        identityId: args.identityId,
+        ...(args.profile !== undefined ? { profile: args.profile } : {}),
       }),
   );
 

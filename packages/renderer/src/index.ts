@@ -66,6 +66,7 @@ export {
   encodePngToJpeg,
   encodePngToWebp,
   rasterizeSvgToPng,
+  rasterizeSvgsToPng,
   rasterizeSvgToWebp,
   type RasterFormat,
   type RasterizeSvgOptions,
@@ -76,6 +77,8 @@ export {
   inspectSvg,
   type SvgElementCounts,
   type SvgInspection,
+  type SvgInspectionBounds,
+  type SvgInspectionNode,
 } from "./inspect-svg.ts";
 export {
   buildObservations,
@@ -188,9 +191,18 @@ export {
 } from "./vnode.ts";
 export {
   findMotifSvgRepoRoot,
+  motifSvgBatch,
   motifSvgRender,
+  motifSvgResolved,
   motifSvgVersion,
+  resetMotifSvgVersionCache,
   resolveMotifSvgBinary,
+  type MotifSvgBatchItemResult,
+  type MotifSvgBatchJob,
+  type MotifSvgBatchResult,
+  type MotifSvgBoundsRect,
   type MotifSvgRenderResult,
+  type MotifSvgResolvedNode,
+  type MotifSvgResolvedResult,
   type MotifSvgVersion,
 } from "./motif-svg.ts";

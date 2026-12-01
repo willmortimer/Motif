@@ -2,15 +2,15 @@
 
 Repository-local, agent-native visual design harness for brand identity and code-authored graphics — Storybook-shaped comparison, inspection, and export, built for coding agents first and humans second.
 
-## v0.3B capability status
+## v0.3C capability status
 
-v0.3B is an integration milestone. It is not complete until a supplied real logo has been reconstructed. Do not treat the package list as that milestone.
+v0.3C closes the production gaps left after v0.3B. It does not add optical refinement or a richer geometry engine. Those stay out of this release.
 
-**Supported.** Revision-addressed `design.render` through the Motif service. Production PNG, icon sizes, and ink bounds go through native `motif-svg` (resvg 0.50). Lightweight `motif render` still runs without Python and names the backend it used. Measurements carry method, unit, tolerance, and certainty. Reconstruction can segment holes, trace faithfully with VTracer, fit a composition, and adopt a design module only when given an explicit destination. The gallery edits parameters, keeps Construct and Inspect on the rendered revision, imports local references, compares variants, and lists evaluation records. Identity roles are `primary`, `secondary`, `mono`, `small`, and wordmark. MCP tools call the service on SDK `^1.12.1`.
+**Supported.** A design revision hashes the project, the design, the variant, transitive local sources, assets, resolved arguments, seed, time, and frame. A render identity hashes that revision plus the full profile, font-file hashes, and output parameters. Renaming a profile id does not keep old pixels valid. `artifact.qualify` loads stored bytes, checks the sha256, and fails when a mandatory measurement is missing. Caller-supplied symmetry or artwork claims are not evidence. `inspect` measures stored bytes. `evaluate` stays preferences, perceptual notes, and submitted critique. `board.render`, `study.render-board`, `recipe.preview`, `recipe.export`, `identity.qualify`, and `identity.export` are service operations. Identity export publishes the approved mark, wordmark, lockup, theme, and small/mono roles. Native `motif-svg` (resvg 0.50) rasters one SVG or a batch in one process, and inspection overlays use its resolved coordinates. The service is bound to its registered project and loopback host. Compare preferences persist on the service. Three generated concepts live under `fixtures/reconstruction/real/`.
 
-**Experimental.** `render_board` and `export_recipe` MCP tools return `not_implemented`. Gallery compare preferences and reference studies are session state. Perceptual checks compare exact numbers. A non-radial bars fixture is qualified; a real generated logo is not.
+**Experimental.** Regularized fitting and faithful tracing of those generated rasters follow paper grain. The adopted drawings are agent-authored parametric designs, and the traces are recorded as rejected. Perceptual checks still compare exact numbers. A board route falls back to a local render when the service is unreachable. A design with an unresolvable dynamic import is uncacheable.
 
-**Absent.** Skia as the default path engine, Kurbo, differentiable rendering, a pen tool, new adapters, MCP SDK v2, and any call from Motif to a model provider. `motif reconstruct`, `motif evaluate`, and `motif adopt` are not separate CLI verbs; those operations are service and MCP tools. `get_design_schema` is not an MCP tool.
+**Absent.** Skia as the default path engine, Kurbo, differentiable rendering, a pen tool, new adapters, MCP SDK v2, a long-lived raster daemon, and any call from Motif to a model provider. `motif reconstruct`, `motif evaluate`, and `motif adopt` are not CLI verbs. `get_design_schema` is not an MCP tool.
 
 ## Docs
 

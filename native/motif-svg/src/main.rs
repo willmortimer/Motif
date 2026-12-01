@@ -1,14 +1,15 @@
-//! motif-svg — native Motif SVG worker (inspect / resolve / bounds / render / geometry).
+//! motif-svg — native Motif SVG worker (inspect / resolve / resolved / bounds / render / geometry / batch).
 
 mod protocol;
 mod render;
+mod resolved;
 
 use clap::{Parser, Subcommand};
 use protocol::{
-    fail, ok_true, print_json, BoundsOut, GeometryOut, InspectOut, RenderOut, VersionOut,
-    RESVG_VERSION,
+    fail, ok_true, print_json, BatchItemOut, BatchJobs, BatchOut, BoundsOut, GeometryOut,
+    InspectOut, RenderOut, VersionOut, RESVG_VERSION,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 #[derive(Parser, Debug)]
@@ -31,6 +32,11 @@ enum Commands {
     Resolve {
         file: PathBuf,
     },
+    /// Emit resolved geometry (anchors, extrema, ink bounds) in root SVG user space.
+    Resolved {
+        #[arg(long)]
+        file: PathBuf,
+    },
     /// Report tree size or layer bounding box.
     Bounds {
         file: PathBuf,
@@ -49,6 +55,11 @@ enum Commands {
     Geometry {
         file: PathBuf,
     },
+    /// Rasterize many SVGs in one process from a jobs JSON file.
+    Batch {
+        #[arg(long)]
+        jobs: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -60,6 +71,7 @@ fn main() -> ExitCode {
         }),
         Commands::Inspect { file } => cmd_inspect(&file),
         Commands::Resolve { file } => cmd_resolve(&file),
+        Commands::Resolved { file } => cmd_resolved(&file),
         Commands::Bounds { file } => cmd_bounds(&file),
         Commands::Render {
             file,
@@ -68,6 +80,7 @@ fn main() -> ExitCode {
             output,
         } => cmd_render(&file, width, height, &output),
         Commands::Geometry { file } => cmd_geometry(&file),
+        Commands::Batch { jobs } => cmd_batch(&jobs),
     }
 }
 
@@ -90,6 +103,22 @@ fn cmd_inspect(file: &PathBuf) -> ExitCode {
 fn cmd_resolve(file: &PathBuf) -> ExitCode {
     match render::load_tree(file) {
         Ok(_) => ok_true(),
+        Err(e) => fail(e),
+    }
+}
+
+fn cmd_resolved(file: &PathBuf) -> ExitCode {
+    match render::load_tree(file) {
+        Ok((tree, text)) => {
+            let size = tree.size();
+            let view_box = render::parse_view_box(&text).unwrap_or([
+                0.0,
+                0.0,
+                size.width() as f64,
+                size.height() as f64,
+            ]);
+            print_json(&resolved::resolve_geometry(&tree, view_box))
+        }
         Err(e) => fail(e),
     }
 }
@@ -131,5 +160,167 @@ fn cmd_geometry(file: &PathBuf) -> ExitCode {
             nodes: render::count_path_nodes(&tree),
         }),
         Err(e) => fail(e),
+    }
+}
+
+fn cmd_batch(jobs_path: &PathBuf) -> ExitCode {
+    match load_and_run_batch(jobs_path) {
+        Ok(out) => print_json(&out),
+        Err(e) => fail(e),
+    }
+}
+
+fn load_and_run_batch(jobs_path: &Path) -> Result<BatchOut, String> {
+    let raw = std::fs::read_to_string(jobs_path)
+        .map_err(|e| format!("read jobs {}: {e}", jobs_path.display()))?;
+    let jobs: BatchJobs =
+        serde_json::from_str(&raw).map_err(|e| format!("parse jobs {}: {e}", jobs_path.display()))?;
+    execute_batch(&jobs)
+}
+
+/// Render every batch item in-process. Rejects active content the same way as `render`.
+fn execute_batch(jobs: &BatchJobs) -> Result<BatchOut, String> {
+    let mut items = Vec::with_capacity(jobs.items.len());
+    for job in &jobs.items {
+        let (tree, _) = render::load_tree(Path::new(&job.file))?;
+        render::render_png(&tree, job.width, job.height, Path::new(&job.output))?;
+        items.push(BatchItemOut {
+            id: job.id.clone(),
+            width: job.width,
+            height: job.height,
+            output: job.output.clone(),
+        });
+    }
+    Ok(BatchOut {
+        ok: true,
+        name: "motif-svg",
+        resvg: RESVG_VERSION,
+        count: items.len(),
+        items,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use protocol::BatchJobItem;
+    use std::fs;
+
+    #[test]
+    fn batch_of_two_svgs_reports_count_2_and_resvg_0_50_0() {
+        let dir = std::env::temp_dir().join(format!(
+            "motif-svg-batch-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).expect("temp dir");
+
+        let svg_a = dir.join("a.svg");
+        let svg_b = dir.join("b.svg");
+        let out_a = dir.join("a.png");
+        let out_b = dir.join("b.png");
+
+        fs::write(
+            &svg_a,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+  <rect width="8" height="8" fill="#ff0000"/>
+</svg>"##,
+        )
+        .expect("write a.svg");
+        fs::write(
+            &svg_b,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+  <rect width="8" height="8" fill="#00ff00"/>
+</svg>"##,
+        )
+        .expect("write b.svg");
+
+        let jobs = BatchJobs {
+            items: vec![
+                BatchJobItem {
+                    id: "a".to_string(),
+                    file: svg_a.display().to_string(),
+                    width: 8,
+                    height: 8,
+                    output: out_a.display().to_string(),
+                },
+                BatchJobItem {
+                    id: "b".to_string(),
+                    file: svg_b.display().to_string(),
+                    width: 8,
+                    height: 8,
+                    output: out_b.display().to_string(),
+                },
+            ],
+        };
+
+        let out = execute_batch(&jobs).expect("batch");
+        assert_eq!(out.ok, true);
+        assert_eq!(out.name, "motif-svg");
+        assert_eq!(out.resvg, "0.50.0");
+        assert_eq!(out.count, 2);
+        assert_eq!(out.items.len(), 2);
+        assert_eq!(out.items[0].id, "a");
+        assert_eq!(out.items[1].id, "b");
+        assert!(out_a.is_file(), "expected {}", out_a.display());
+        assert!(out_b.is_file(), "expected {}", out_b.display());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolved_translated_use_reports_origin_at_40_25() {
+        // Visible rect lives at local (0,0); parent translate + <use> must resolve to (40,25).
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
+  <defs>
+    <rect id="cell" width="10" height="8" fill="#111"/>
+  </defs>
+  <g transform="translate(40 25)">
+    <use href="#cell"/>
+  </g>
+</svg>"##;
+        let tree = render::parse_svg_str(svg).expect("parse");
+        let out = resolved::resolve_geometry(&tree, [0.0, 0.0, 200.0, 100.0]);
+        assert_eq!(out.ok, true);
+        assert_eq!(out.name, "motif-svg");
+        assert_eq!(out.resvg, "0.50.0");
+        assert_eq!(out.view_box, [0.0, 0.0, 200.0, 100.0]);
+        let ink = out.ink_bounds.expect("inkBounds");
+        assert!(
+            (ink.x - 40.0).abs() < 1e-3 && (ink.y - 25.0).abs() < 1e-3,
+            "inkBounds origin expected (40,25), got ({}, {})",
+            ink.x,
+            ink.y
+        );
+        assert!(
+            !out.nodes.is_empty(),
+            "expected at least one resolved painted node"
+        );
+        let node = &out.nodes[0];
+        assert!(
+            (node.bounds.x - 40.0).abs() < 1e-3 && (node.bounds.y - 25.0).abs() < 1e-3,
+            "bounds origin expected (40,25), got ({}, {})",
+            node.bounds.x,
+            node.bounds.y
+        );
+        let has_translated_anchor = node.anchors.iter().any(|p| {
+            (p[0] - 40.0).abs() < 1e-3 && (p[1] - 25.0).abs() < 1e-3
+        });
+        assert!(
+            has_translated_anchor,
+            "expected an anchor at translated origin (40,25), got {:?}",
+            node.anchors
+        );
+        let has_untransformed = node.anchors.iter().any(|p| {
+            p[0].abs() < 1e-3 && p[1].abs() < 1e-3
+        });
+        assert!(
+            !has_untransformed,
+            "must not report untransformed source origin (0,0) as an anchor: {:?}",
+            node.anchors
+        );
     }
 }

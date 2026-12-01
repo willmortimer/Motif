@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { EmptyState } from "../components/Layout.tsx";
+import type { InspectionGeometryOverlay } from "./geometry-overlays.ts";
 import type { ObservedSvgSummary } from "./observed-svg.ts";
 import { summarizeObservedSvg } from "./observed-svg.ts";
 import type { GalleryDesign, GalleryVariant } from "../types.ts";
@@ -10,6 +11,11 @@ interface InspectPanelProps {
   variant: GalleryVariant | undefined;
   variantId: string;
   svgSrc: string;
+  /** Resolved inspection geometry (root user space) when available from inspectSvg. */
+  inspectionGeometry?: InspectionGeometryOverlay | undefined;
+  onInspectionGeometry?: (
+    geometry: InspectionGeometryOverlay | undefined,
+  ) => void;
 }
 
 export function InspectPanel({
@@ -17,6 +23,8 @@ export function InspectPanel({
   variant,
   variantId,
   svgSrc,
+  inspectionGeometry,
+  onInspectionGeometry,
 }: InspectPanelProps) {
   const [observed, setObserved] = useState<ObservedSvgSummary | null>(null);
   const [observedError, setObservedError] = useState(false);
@@ -25,6 +33,7 @@ export function InspectPanel({
     let cancelled = false;
     setObserved(null);
     setObservedError(false);
+    onInspectionGeometry?.(undefined);
     void fetch(svgSrc)
       .then((response) => {
         if (!response.ok) {
@@ -46,7 +55,7 @@ export function InspectPanel({
     return () => {
       cancelled = true;
     };
-  }, [svgSrc]);
+  }, [onInspectionGeometry, svgSrc]);
 
   const sortedCounts = observed
     ? Object.entries(observed.elementCounts).sort(([a], [b]) => a.localeCompare(b))
@@ -97,6 +106,33 @@ export function InspectPanel({
           </ul>
         ) : null}
       </section>
+      {inspectionGeometry ? (
+        <section>
+          <h3 className="m-0 mb-2 text-[0.8rem] font-semibold uppercase tracking-wide text-paper-muted">
+            Resolved geometry
+          </h3>
+          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[0.9rem]">
+            <dt className="text-[0.8rem] text-paper-muted">Anchors</dt>
+            <dd className="m-0 break-words">
+              {inspectionGeometry.anchors?.length ?? 0}
+            </dd>
+            <dt className="text-[0.8rem] text-paper-muted">Extrema</dt>
+            <dd className="m-0 break-words">
+              {inspectionGeometry.extrema?.length ?? 0}
+            </dd>
+            {inspectionGeometry.inkBounds ? (
+              <>
+                <dt className="text-[0.8rem] text-paper-muted">Ink bounds</dt>
+                <dd className="m-0 break-words">
+                  {inspectionGeometry.inkBounds.x}, {inspectionGeometry.inkBounds.y},{" "}
+                  {inspectionGeometry.inkBounds.width}×
+                  {inspectionGeometry.inkBounds.height}
+                </dd>
+              </>
+            ) : null}
+          </dl>
+        </section>
+      ) : null}
       <section>
         <h3 className="m-0 mb-2 text-[0.8rem] font-semibold uppercase tracking-wide text-paper-muted">
           Design record

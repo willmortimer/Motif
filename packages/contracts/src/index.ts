@@ -1,7 +1,12 @@
 export { canonicalJson } from "./canonical-json.ts";
 export { sha256Hex } from "./sha256-hex.ts";
-export { revisionHash } from "./revision.ts";
-export type { RevisionHashInput } from "./revision.ts";
+export { designRevisionHash, renderIdentityHash, revisionHash } from "./revision.ts";
+export type {
+  DesignRevisionHashInput,
+  RenderIdentityHashInput,
+  RenderIdentityProfile,
+  RevisionHashInput,
+} from "./revision.ts";
 export {
   schemaVersionLiteral,
   PointSchema,
@@ -24,6 +29,10 @@ export {
   InspectionReportSchema,
   ReferenceAssetSchema,
   StudyDefinitionSchema,
+  DesignRevisionIdentitySchema,
+  RenderIdentitySchema,
+  QualificationReceiptSchema,
+  ProjectBindingSchema,
   EvaluationRecordSchema,
   IdentityDefinitionSchema,
   ExportManifestSchema,
@@ -51,6 +60,10 @@ export type {
   InspectionReport,
   ReferenceAsset,
   StudyDefinition,
+  DesignRevisionIdentity,
+  RenderIdentity,
+  QualificationReceipt,
+  ProjectBinding,
   EvaluationRecord,
   IdentityDefinition,
   ExportManifest,

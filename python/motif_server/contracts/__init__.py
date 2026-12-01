@@ -41,7 +41,13 @@ from motif_server.contracts.models import (
     SchemaVersion,
     StudyDefinition,
 )
-from motif_server.contracts.revision import revision_hash
+from motif_server.contracts.models import (
+    DesignRevisionIdentity,
+    ProjectBinding,
+    QualificationReceipt,
+    RenderIdentity,
+)
+from motif_server.contracts.revision import design_revision_hash, render_identity_hash, revision_hash
 
 __all__ = [
     "ArcSegment",
@@ -53,6 +59,7 @@ __all__ = [
     "CubicSegment",
     "DesignRenderOutput",
     "DesignRevision",
+    "DesignRevisionIdentity",
     "Diagnostic",
     "DiagnosticSeverity",
     "EvaluationArea",
@@ -71,6 +78,8 @@ __all__ = [
     "LineSegment",
     "MeasurementCertainty",
     "MotifOperation",
+    "ProjectBinding",
+    "QualificationReceipt",
     "MoveSegment",
     "OperationReceipt",
     "OperationRequest",
@@ -80,11 +89,14 @@ __all__ = [
     "ReferenceAsset",
     "ReferenceAssetKind",
     "RenderFormat",
+    "RenderIdentity",
     "RenderProfile",
     "ResolvedDesignRevision",
     "SchemaVersion",
     "StudyDefinition",
     "canonical_json",
+    "design_revision_hash",
+    "render_identity_hash",
     "revision_hash",
     "sha256_hex",
 ]

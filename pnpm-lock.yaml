@@ -988,6 +988,9 @@ importers:
       '@motif/renderer':
         specifier: workspace:*
         version: link:../renderer
+      '@motif/theme':
+        specifier: workspace:*
+        version: link:../theme
       tsx:
         specifier: 'catalog:'
         version: 4.23.15

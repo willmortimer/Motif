@@ -19,6 +19,10 @@ MotifOperation = Literal[
     "evaluation.record",
     "artifact.qualify",
     "identity.export",
+    "identity.qualify",
+    "study.render-board",
+    "recipe.preview",
+    "recipe.export",
 ]
 
 MeasurementCertainty = Literal["exact", "tolerance", "raster", "inferred", "unavailable"]
@@ -153,6 +157,11 @@ class ResolvedDesignRevision(_StrictModel):
     resolvedArgs: dict[str, Any]
     renderProfileId: str
     revisionHash: str
+    renderIdentity: str | None = None
+    assetDigest: str | None = None
+    seed: float | None = None
+    time: float | None = None
+    frame: float | None = None
 
 
 class DesignRenderOutput(_StrictModel):
@@ -162,6 +171,7 @@ class DesignRenderOutput(_StrictModel):
     geometry: ArtifactRef | None = None
     inspection: ArtifactRef | None = None
     revisionHash: str
+    renderIdentity: str | None = None
     diagnostics: list[Diagnostic]
     renderer: str
     rendererVersion: str
@@ -290,3 +300,62 @@ class JobRecord(_StrictModel):
     operation: MotifOperation
     state: JobState
     diagnostics: list[str]
+
+
+class RenderIdentityProfile(_StrictModel):
+    id: str
+    width: float = Field(gt=0)
+    height: float = Field(gt=0)
+    format: str
+    background: str | None
+    renderer: str
+    rendererVersion: str
+    pixelRatio: float = Field(gt=0)
+
+
+class DesignRevisionIdentity(_StrictModel):
+    schemaVersion: SchemaVersion
+    projectId: str
+    designId: str
+    variantId: str
+    sourceDigest: str
+    dependencyDigest: str
+    assetDigest: str
+    resolvedArgs: dict[str, Any]
+    seed: float
+    time: float
+    frame: float
+
+
+class RenderIdentity(_StrictModel):
+    schemaVersion: SchemaVersion
+    designRevision: str
+    profile: RenderIdentityProfile
+    fontDigests: list[str]
+    output: dict[str, Any]
+
+
+class QualificationMeasurement(_StrictModel):
+    name: str
+    value: float | None
+    unit: str
+    certainty: MeasurementCertainty
+    method: str
+
+
+class QualificationReceipt(_StrictModel):
+    schemaVersion: SchemaVersion
+    policyId: str
+    artifactSha256: str
+    passed: bool
+    missing: list[str]
+    measurements: list[QualificationMeasurement]
+    diagnostics: list[Diagnostic]
+
+
+class ProjectBinding(_StrictModel):
+    schemaVersion: SchemaVersion
+    projectRoot: str
+    allowlist: list[str]
+    requireLoopback: bool
+    mutationRequiresSession: bool

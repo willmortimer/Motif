@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { canonicalJson, revisionHash, sha256Hex } from "./index.ts";
+import { canonicalJson, designRevisionHash, renderIdentityHash, revisionHash, sha256Hex } from "./index.ts";
 import {
   ArtifactRefSchema,
   ConstructionGraphSchema,
@@ -30,6 +30,10 @@ import {
   RenderProfileSchema,
   ResolvedDesignRevisionSchema,
   StudyDefinitionSchema,
+  DesignRevisionIdentitySchema,
+  RenderIdentitySchema,
+  QualificationReceiptSchema,
+  ProjectBindingSchema,
 } from "./schemas.ts";
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures/protocols");
@@ -60,6 +64,10 @@ const schemas: Record<string, z.ZodType> = {
   RenderProfile: RenderProfileSchema,
   ResolvedDesignRevision: ResolvedDesignRevisionSchema,
   StudyDefinition: StudyDefinitionSchema,
+  DesignRevisionIdentity: DesignRevisionIdentitySchema,
+  RenderIdentity: RenderIdentitySchema,
+  QualificationReceipt: QualificationReceiptSchema,
+  ProjectBinding: ProjectBindingSchema,
 };
 
 describe("protocol fixtures", () => {
@@ -112,5 +120,56 @@ describe("revisionHash", () => {
       sourceDigest: "2222222222222222222222222222222222222222222222222222222222222222",
     };
     expect(revisionHash(changed)).not.toBe(revisionHash(base));
+  });
+});
+
+describe("designRevisionHash and renderIdentityHash", () => {
+  const design = {
+    schemaVersion: 1 as const,
+    projectId: "demo",
+    designId: "mark",
+    variantId: "default",
+    sourceDigest: "0000000000000000000000000000000000000000000000000000000000000000",
+    dependencyDigest: "1111111111111111111111111111111111111111111111111111111111111111",
+    assetDigest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    resolvedArgs: { ink: "#111111" },
+    seed: 1,
+    time: 0,
+    frame: 0,
+  };
+  const profile = {
+    id: "svg-default",
+    width: 256,
+    height: 256,
+    format: "svg",
+    background: null,
+    renderer: "motif-svg",
+    rendererVersion: "0.50.0",
+    pixelRatio: 1,
+  };
+
+  it("changes the design revision when a dependency digest changes and not when only the profile changes", () => {
+    const revision = designRevisionHash(design);
+    const imported = designRevisionHash({
+      ...design,
+      dependencyDigest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    });
+    expect(imported).not.toBe(revision);
+    const rendered = renderIdentityHash({
+      schemaVersion: 1,
+      designRevision: revision,
+      profile,
+      fontDigests: [],
+      output: { format: "svg" },
+    });
+    const wider = renderIdentityHash({
+      schemaVersion: 1,
+      designRevision: revision,
+      profile: { ...profile, width: 512 },
+      fontDigests: [],
+      output: { format: "svg" },
+    });
+    expect(wider).not.toBe(rendered);
+    expect(designRevisionHash(design)).toBe(revision);
   });
 });

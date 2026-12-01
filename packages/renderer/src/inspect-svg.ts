@@ -13,6 +13,7 @@ import {
   type SvgDocument,
 } from "@motif/svg-document";
 
+import { motifSvgResolved, resolveMotifSvgBinary } from "./motif-svg.ts";
 import { normalizeSvg } from "./normalize.ts";
 
 export interface SvgElementCounts {
@@ -34,6 +35,21 @@ export interface SvgElementCounts {
   filter: number;
 }
 
+export interface SvgInspectionBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface SvgInspectionNode {
+  id: string | null;
+  tag: string;
+  anchors: Array<[number, number]>;
+  extrema: Array<[number, number]>;
+  bounds: SvgInspectionBounds;
+}
+
 export interface SvgInspection {
   width: number;
   height: number;
@@ -49,13 +65,22 @@ export interface SvgInspection {
   hasFilters: boolean;
   hasScripts: boolean;
   elementCounts: SvgElementCounts;
-  /** Geometric ink bbox from the parsed document (and path `d` via geometry). */
-  visualBounds?: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  };
+  /**
+   * Preferred ink bbox for overlays / fit-ink.
+   * When motif-svg is available this is the resolved usvg ink bounds; otherwise
+   * the source-document parser estimate.
+   */
+  visualBounds?: SvgInspectionBounds;
+  /** Source-document parser bounds (what the author wrote), when computable. */
+  sourceVisualBounds?: SvgInspectionBounds;
+  /** Resolved painted tight bounds from motif-svg, when the binary is available. */
+  inkBounds?: SvgInspectionBounds | null;
+  /** Flattened resolved path endpoints / shape corners in root user space. */
+  anchors?: Array<[number, number]>;
+  /** Flattened resolved curve extrema in root user space. */
+  extrema?: Array<[number, number]>;
+  /** Per-node resolved geometry from motif-svg, when available. */
+  nodes?: SvgInspectionNode[];
 }
 
 const COLOR_ATTRS = new Set([
@@ -481,8 +506,9 @@ function hasEmbeddedRaster(root: Element, elementCounts: SvgElementCounts): bool
 /**
  * Inspect a normalized SVG for geometry, color, and production-safety signals.
  *
- * Structure and visual bounds come from `@motif/svg-document` (DOM) and
- * `@motif/geometry` (`parseSvgPath` / `measurePath` for path `d`).
+ * Structure always comes from `@motif/svg-document` (DOM) and the source-document
+ * path parser (`@motif/geometry`). When the motif-svg binary is present, anchors,
+ * extrema, and ink bounds prefer the resolved usvg scene instead.
  */
 export function inspectSvg(svg: string): SvgInspection {
   const normalized = normalizeSvg(svg);
@@ -495,9 +521,9 @@ export function inspectSvg(svg: string): SvgInspection {
   const census = inspectDocument(doc);
   const elementCounts = countsFromCensus(census.elementCounts);
   const { colors, fonts } = collectColorsAndFonts(root);
-  const visualBounds = computeVisualBounds(root);
+  const sourceVisualBounds = computeVisualBounds(root);
 
-  return {
+  const base: SvgInspection = {
     width: normalized.width,
     height: normalized.height,
     ...(normalized.viewBox !== undefined ? { viewBox: normalized.viewBox } : {}),
@@ -512,6 +538,37 @@ export function inspectSvg(svg: string): SvgInspection {
     hasFilters: elementCounts.filter > 0,
     hasScripts: hasScripts(root),
     elementCounts,
-    ...(visualBounds !== undefined ? { visualBounds } : {}),
+    ...(sourceVisualBounds !== undefined
+      ? { visualBounds: sourceVisualBounds, sourceVisualBounds }
+      : {}),
   };
+
+  if (resolveMotifSvgBinary() === undefined) {
+    return base;
+  }
+
+  try {
+    const resolved = motifSvgResolved(normalized.svg);
+    const anchors = resolved.nodes.flatMap((node) => node.anchors);
+    const extrema = resolved.nodes.flatMap((node) => node.extrema);
+    const inkBounds = resolved.inkBounds;
+    return {
+      ...base,
+      ...(inkBounds !== null
+        ? { visualBounds: inkBounds, inkBounds }
+        : { inkBounds: null }),
+      anchors,
+      extrema,
+      nodes: resolved.nodes.map((node) => ({
+        id: node.id,
+        tag: node.tag,
+        anchors: node.anchors,
+        extrema: node.extrema,
+        bounds: node.bounds,
+      })),
+    };
+  } catch {
+    // Binary present but resolve failed: keep the source-document parser result.
+    return base;
+  }
 }

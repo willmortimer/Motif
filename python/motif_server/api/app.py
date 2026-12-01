@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -19,6 +19,19 @@ from motif_server.api.evaluations import (
     evaluation_not_found_handler,
 )
 from motif_server.api.host import LOOPBACK_HOST, require_loopback_host
+from motif_server.api.binding import (
+    MAX_BODY_BYTES,
+    host_is_loopback,
+    is_mutation,
+    new_session_token,
+    project_allowlist,
+    require_allowed_root,
+    session_matches,
+)
+from motif_server.api.boards import build_boards_router
+from motif_server.api.preferences import build_preferences_router
+from motif_server.api.qualify import build_qualify_router
+from motif_server.api.recipes import build_recipes_router
 from motif_server.api.runner import JobRunner
 from motif_server.api.studies import (
     StudyReceiptNotFoundError,
@@ -69,11 +82,48 @@ def create_app(
     """Build the API. ``host`` must be 127.0.0.1. Workers default to a pool of 2."""
     require_loopback_host(host)
     root = resolve_project_root(project_root)
-    runner = JobRunner(root, workers=workers)
+    allowlist = project_allowlist(root)
+    runner = JobRunner(root, workers=workers, allowlist=allowlist)
     app = FastAPI(title="Motif", version="0.0.0", lifespan=_lifespan(runner))
     app.state.project_root = root
+    app.state.allowlist = allowlist
+    app.state.session_token = new_session_token()
     app.state.bind_host = LOOPBACK_HOST
     app.state.runner = runner
+
+    @app.middleware("http")
+    async def binding_guard(request: Request, call_next):
+        if not host_is_loopback(request.headers.get("host", "")):
+            return JSONResponse(
+                status_code=403,
+                content={"error": "host must be loopback", "code": "host_forbidden"},
+            )
+        raw_length = request.headers.get("content-length")
+        if raw_length is not None:
+            try:
+                length = int(raw_length)
+            except ValueError:
+                length = MAX_BODY_BYTES + 1
+            if length > MAX_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "error": "request body exceeds 1 MiB",
+                        "code": "body_too_large",
+                    },
+                )
+        if is_mutation(request.method, request.url.path) and not session_matches(
+            request.headers.get("x-motif-session"),
+            request.app.state.session_token,
+        ):
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "error": "mutation requires a loopback session token",
+                    "code": "unauthorized",
+                },
+            )
+        return await call_next(request)
 
     @app.exception_handler(JobNotFoundError)
     async def _missing(_request: object, exc: JobNotFoundError) -> JSONResponse:
@@ -105,7 +155,12 @@ def create_app(
 
     @app.exception_handler(PersistenceError)
     async def _persistence(_request: object, exc: PersistenceError) -> JSONResponse:
-        status = 404 if exc.code == "not_found" else 400
+        if exc.code == "project_forbidden":
+            status = 403
+        elif exc.code == "not_found":
+            status = 404
+        else:
+            status = 400
         return JSONResponse(status_code=status, content={"error": exc.message, "code": exc.code})
 
     @app.get("/api/v1/health")
@@ -138,6 +193,9 @@ def create_app(
 
     @app.post("/api/v1/operations", status_code=202)
     def create_operation(body: OperationRequest) -> dict[str, Any]:
+        raw_root = body.parameters.get("projectRoot")
+        if isinstance(raw_root, str) and raw_root.strip() != "":
+            require_allowed_root(root, raw_root, allowlist)
         job = insert_job(root, body)
         return {"id": job["id"], "state": job["state"], "operation": job["operation"]}
 
@@ -168,13 +226,20 @@ def create_app(
 
     @app.post("/api/v1/projects/migrate")
     def migrate(body: MigrateRequest | None = None) -> dict[str, Any]:
-        target = root if body is None or body.projectRoot is None else body.projectRoot
+        if body is not None and body.projectRoot is not None:
+            target = require_allowed_root(root, body.projectRoot, allowlist)
+        else:
+            target = root
         return {"ok": True, "receipt": migrate_legacy_cache(target)}
 
     app.include_router(build_evaluations_router())
     app.include_router(build_studies_router())
     app.include_router(build_adopt_router())
     app.include_router(build_evaluate_router())
+    app.include_router(build_qualify_router())
+    app.include_router(build_preferences_router())
+    app.include_router(build_boards_router())
+    app.include_router(build_recipes_router())
 
     return app
 

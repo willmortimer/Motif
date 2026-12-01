@@ -1,0 +1,13 @@
+{
+  "contract": "ProjectBinding",
+  "expectedHash": "87331b4b821f7fe308d2ddf96beda7f02f9af716e897078e55e55581c1d64a5a",
+  "payload": {
+    "schemaVersion": 1,
+    "projectRoot": "/projects/demo",
+    "allowlist": [
+      "/projects/demo"
+    ],
+    "requireLoopback": true,
+    "mutationRequiresSession": true
+  }
+}

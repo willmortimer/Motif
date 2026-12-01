@@ -1,4 +1,7 @@
-import { OperationRequestSchema } from "@motif/contracts";
+import {
+  OperationRequestSchema,
+  type RenderIdentityProfile,
+} from "@motif/contracts";
 import { hashContent } from "@motif/core";
 import { loadProject, resolveSelector, type LoadedVariant } from "@motif/project";
 import {
@@ -10,9 +13,11 @@ import {
 } from "@motif/renderer";
 
 import {
-  resolveSourceDigest,
-  revisionHashForRender,
+  resolveDesignRenderIdentities,
+  type CacheDisposition,
 } from "./revision-digest.ts";
+
+export type { CacheDisposition };
 
 const RASTER_FORMATS = new Set(["png", "webp", "jpeg", "avif"]);
 const ALL_FORMATS = new Set(["svg", "png", "webp", "jpeg", "avif"]);
@@ -46,6 +51,7 @@ export type WorkerSuccess = {
   timingsMs: { render: number };
   diagnostics: string[];
   outputs: StagedOutput[];
+  cache: CacheDisposition;
 };
 
 export type WorkerFailure = {
@@ -57,9 +63,17 @@ export type WorkerFailure = {
 export type WorkerResult = WorkerSuccess | WorkerFailure;
 
 export {
+  buildDesignRevisionHashInput,
+  buildRenderIdentityHashInput,
   buildRevisionHashInput,
-  dependencyDigestForResolvedArgs,
+  designRevisionHashForRender,
+  emptyDigestList,
+  projectFingerprintDigest,
+  renderIdentityHashForRender,
+  resolveDesignRenderIdentities,
+  resolveSourceDigest,
   revisionHashForRender,
+  walkDesignDependencies,
 } from "./revision-digest.ts";
 
 export async function executeOperation(input: unknown): Promise<WorkerResult> {
@@ -100,6 +114,10 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
     const parameterResolvedArgs = readPlainObject(request.parameters, "resolvedArgs");
     const variantArgs = variantArgsForRender(match.variant, parameterResolvedArgs);
     const resolvedArgsRecord = recordFromVariantArgs(variantArgs);
+    const pixelRatio =
+      readPositiveNumber(request.parameters, "pixelRatio") ??
+      match.design.definition.canvas.pixelRatio ??
+      1;
     const rendered = renderDesign({
       design: match.design.definition,
       ...(variantArgs !== undefined ? { variantArgs } : {}),
@@ -117,24 +135,33 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
       formats,
       optimize,
       rendered,
-      pixelRatio: match.design.definition.canvas.pixelRatio ?? 1,
+      pixelRatio,
+    });
+    const identityProfile: RenderIdentityProfile = {
+      id: request.profile.id,
+      width: request.profile.width,
+      height: request.profile.height,
+      format: request.profile.format,
+      background: request.profile.background,
+      renderer: request.profile.renderer,
+      rendererVersion: request.profile.rendererVersion,
+      pixelRatio,
+    };
+    const identities = await resolveDesignRenderIdentities({
+      project,
+      design: match.design,
+      variant: match.variant,
+      projectId: request.projectId,
+      resolvedArgs: resolvedArgsRecord,
+      profile: identityProfile,
+      output: { format: request.profile.format },
+      ...(rendered.svg !== undefined ? { fallbackSvg: rendered.svg } : {}),
     });
     const diagnostics = [...outputs.diagnostics];
-    if (parameterResolvedArgs !== undefined) {
-      const sourceDigest = await resolveSourceDigest(
-        project,
-        match.design,
-        rendered.svg,
-      );
-      const digest = revisionHashForRender({
-        projectId: request.projectId,
-        designId: match.designId,
-        variantId: match.variantId,
-        sourceDigest,
-        resolvedArgs: resolvedArgsRecord,
-        renderProfileId: request.profile.id,
-      });
-      diagnostics.push(`revisionHash ${digest}`);
+    diagnostics.push(`revisionHash ${identities.designRevision}`);
+    diagnostics.push(`renderIdentity ${identities.renderIdentity}`);
+    if (identities.cache === "uncacheable") {
+      diagnostics.push("cache uncacheable");
     }
     return {
       ok: true,
@@ -143,6 +170,7 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
       timingsMs: { render: Date.now() - started },
       diagnostics,
       outputs: outputs.staged,
+      cache: identities.cache,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -355,6 +383,17 @@ function readString(
 ): string | undefined {
   const value = parameters[key];
   if (typeof value !== "string" || value.length === 0) {
+    return undefined;
+  }
+  return value;
+}
+
+function readPositiveNumber(
+  parameters: Record<string, unknown>,
+  key: string,
+): number | undefined {
+  const value = parameters[key];
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     return undefined;
   }
   return value;

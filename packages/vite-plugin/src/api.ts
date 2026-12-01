@@ -146,6 +146,11 @@ export function buildDesignsResponse(project: MotifProject): DesignsApiResponse 
         sourcePath: summary.sourcePath,
         marks: { ...identity.definition.marks },
         wordmarks: { ...identity.definition.wordmarks },
+        lockups: { ...identity.definition.lockups },
+        themes: {
+          default: identity.definition.themes.default,
+          available: [...identity.definition.themes.available],
+        },
         contexts: { ...identity.definition.contexts },
         exportProfiles: { ...identity.definition.exportProfiles },
       };

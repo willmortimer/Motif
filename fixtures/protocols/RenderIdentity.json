@@ -1,0 +1,22 @@
+{
+  "contract": "RenderIdentity",
+  "expectedHash": "8ecc3e3c874d36f9a00b7f8901e3607bbf55060d3ca0499e4e08d1dcd749f701",
+  "payload": {
+    "schemaVersion": 1,
+    "designRevision": "0000000000000000000000000000000000000000000000000000000000000000",
+    "profile": {
+      "id": "svg-default",
+      "width": 256,
+      "height": 256,
+      "format": "svg",
+      "background": null,
+      "renderer": "motif-svg",
+      "rendererVersion": "0.50.0",
+      "pixelRatio": 1
+    },
+    "fontDigests": [],
+    "output": {
+      "format": "svg"
+    }
+  }
+}

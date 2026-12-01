@@ -1,0 +1,22 @@
+{
+  "contract": "QualificationReceipt",
+  "expectedHash": "7979b71ee123725d759b9bd6777177a3e4f525ed867b3375442622ab0a6f4570",
+  "payload": {
+    "schemaVersion": 1,
+    "policyId": "logo.production",
+    "artifactSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "passed": false,
+    "missing": [
+      "inkBounds"
+    ],
+    "measurements": [],
+    "diagnostics": [
+      {
+        "schemaVersion": 1,
+        "severity": "error",
+        "code": "qualify.missing",
+        "message": "inkBounds was not measured"
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "contract": "DesignRevisionIdentity",
+  "expectedHash": "38fe472d44795bc9ce57596c2576e44f1a788158edf7fd9e787f6261a1a68db0",
+  "payload": {
+    "schemaVersion": 1,
+    "projectId": "demo",
+    "designId": "mark",
+    "variantId": "default",
+    "sourceDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+    "dependencyDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+    "assetDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "resolvedArgs": {
+      "ink": "#111111"
+    },
+    "seed": 1,
+    "time": 0,
+    "frame": 0
+  }
+}

@@ -102,15 +102,17 @@ def test_schema_pragmas_and_foreign_keys(tmp_path: Path) -> None:
             "jobs",
             "job_events",
             "evaluations",
+            "compare_preferences",
         } <= tables
         migrations = conn.execute(
             "SELECT version, name FROM schema_migrations ORDER BY version"
         ).fetchall()
-        assert len(migrations) == 4
+        assert len(migrations) == 5
         assert migrations[0]["name"] == "001_initial.sql"
         assert migrations[1]["name"] == "002_jobs.sql"
         assert migrations[2]["name"] == "003_evaluations.sql"
         assert migrations[3]["name"] == "004_job_owner.sql"
+        assert migrations[4]["name"] == "005_compare_preferences.sql"
         columns = {str(row["name"]) for row in conn.execute("PRAGMA table_info(jobs)")}
         assert "owner_pid" in columns
         with pytest.raises(sqlite3.IntegrityError):
@@ -134,7 +136,7 @@ def test_schema_pragmas_and_foreign_keys(tmp_path: Path) -> None:
     try:
         count = again.execute("SELECT COUNT(*) AS n FROM schema_migrations").fetchone()
         assert count is not None
-        assert int(count["n"]) == 4
+        assert int(count["n"]) == 5
     finally:
         again.close()
 

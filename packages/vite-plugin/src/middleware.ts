@@ -4,6 +4,7 @@ import type { MotifProject } from "@motif/project";
 
 import { buildDesignsResponse, renderDesignVariant } from "./api.ts";
 import { renderBoardSvg, type BoardQuery } from "./boards.ts";
+import { renderBoardViaMotifService } from "./service-board.ts";
 
 export interface MotifApiContext {
   getProject: () => Promise<MotifProject>;
@@ -60,6 +61,19 @@ function parseRenderPath(pathname: string): { designId: string; variantId: strin
   return { designId, variantId };
 }
 
+function isServiceUnreachable(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const code = (error as NodeJS.ErrnoException).code;
+  return (
+    code === "ECONNREFUSED" ||
+    code === "ECONNRESET" ||
+    code === "ENOTFOUND" ||
+    error.message.includes("ECONNREFUSED")
+  );
+}
+
 function readBoardQuery(url: URL): BoardQuery {
   const query: BoardQuery = {};
   const design = url.searchParams.get("design");
@@ -98,8 +112,22 @@ export function createMotifApiMiddleware(
       void (async () => {
         try {
           const project = await context.getProject();
-          const svg = await renderBoardSvg(project, boardId, readBoardQuery(url));
-          sendText(res, 200, svg, "image/svg+xml; charset=utf-8");
+          const query = readBoardQuery(url);
+          try {
+            const { svg, sha256 } = await renderBoardViaMotifService(
+              project.root,
+              boardId,
+              query,
+            );
+            res.setHeader("Motif-Artifact-Sha256", sha256);
+            sendText(res, 200, svg, "image/svg+xml; charset=utf-8");
+          } catch (error) {
+            if (!isServiceUnreachable(error)) {
+              throw error;
+            }
+            const svg = await renderBoardSvg(project, boardId, query);
+            sendText(res, 200, svg, "image/svg+xml; charset=utf-8");
+          }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           const status =

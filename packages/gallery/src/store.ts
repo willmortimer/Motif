@@ -11,6 +11,7 @@ export interface ComparePreferenceRecord {
   left: string;
   right: string;
   choice: CompareChoice;
+  createdAt?: string;
 }
 
 /**
@@ -41,6 +42,7 @@ export interface GalleryViewportState {
   setPan: (panX: number, panY: number) => void;
   setFitMode: (fitMode: FitMode) => void;
   setGuides: (horizontal: readonly number[], vertical: readonly number[]) => void;
+  hydrateComparePreferences: (records: readonly ComparePreferenceRecord[]) => void;
   recordComparePreference: (
     left: string,
     right: string,
@@ -57,6 +59,65 @@ const defaultViewport = {
   guidesH: [] as const,
   guidesV: [] as const,
 };
+
+const DEFAULT_MOTIF_SERVICE_URL = "http://127.0.0.1:4781";
+
+type ComparePreferencesResponse = {
+  schemaVersion?: number;
+  preferences?: ComparePreferenceRecord[];
+};
+
+function preferencesUrl(): string {
+  const envRecord =
+    typeof import.meta !== "undefined" && typeof import.meta.env === "object"
+      ? (import.meta.env as Record<string, string | undefined>)
+      : undefined;
+  const fromEnv = envRecord?.MOTIF_SERVICE_URL;
+  if (fromEnv !== undefined && fromEnv.trim().length > 0) {
+    return `${fromEnv.replace(/\/$/, "")}/api/v1/preferences`;
+  }
+  if (typeof window !== "undefined") {
+    return "/api/v1/preferences";
+  }
+  return `${DEFAULT_MOTIF_SERVICE_URL}/api/v1/preferences`;
+}
+
+function parseComparePreferencesResponse(
+  body: unknown,
+): readonly ComparePreferenceRecord[] | undefined {
+  if (typeof body !== "object" || body === null) {
+    return undefined;
+  }
+  const record = body as ComparePreferencesResponse;
+  if (!Array.isArray(record.preferences)) {
+    return undefined;
+  }
+  return record.preferences.filter(
+    (entry): entry is ComparePreferenceRecord =>
+      typeof entry === "object" &&
+      entry !== null &&
+      typeof entry.left === "string" &&
+      typeof entry.right === "string" &&
+      (entry.choice === "left" || entry.choice === "right"),
+  );
+}
+
+export async function loadComparePreferencesFromService(): Promise<void> {
+  const hydrate = useGalleryViewport.getState().hydrateComparePreferences;
+  try {
+    const response = await fetch(preferencesUrl());
+    if (!response.ok) {
+      return;
+    }
+    const body: unknown = await response.json();
+    const preferences = parseComparePreferencesResponse(body);
+    if (preferences !== undefined) {
+      hydrate(preferences);
+    }
+  } catch {
+    // Keep any in-memory records when the service is unreachable.
+  }
+}
 
 export const useGalleryViewport = create<GalleryViewportState>((set) => ({
   designId: null,
@@ -93,9 +154,36 @@ export const useGalleryViewport = create<GalleryViewportState>((set) => ({
   setPan: (panX, panY) => set({ panX, panY }),
   setFitMode: (fitMode) => set({ fitMode }),
   setGuides: (guidesH, guidesV) => set({ guidesH, guidesV }),
-  recordComparePreference: (left, right, choice) =>
+  hydrateComparePreferences: (records) =>
     set((state) => ({
-      comparePreferences: [...state.comparePreferences, { left, right, choice }],
+      comparePreferences:
+        state.comparePreferences.length === 0
+          ? records
+          : state.comparePreferences,
     })),
+  recordComparePreference: (left, right, choice) => {
+    void (async () => {
+      try {
+        const response = await fetch(preferencesUrl(), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ left, right, choice }),
+        });
+        if (response.ok) {
+          const body: unknown = await response.json();
+          const preferences = parseComparePreferencesResponse(body);
+          if (preferences !== undefined) {
+            set({ comparePreferences: preferences });
+            return;
+          }
+        }
+      } catch {
+        // Fall back to session-only storage below.
+      }
+      set((state) => ({
+        comparePreferences: [...state.comparePreferences, { left, right, choice }],
+      }));
+    })();
+  },
   resetViewport: () => set(defaultViewport),
 }));

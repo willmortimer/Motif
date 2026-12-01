@@ -41,7 +41,7 @@ import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { ThemesPage } from "./pages/ThemesPage.tsx";
 import { TypographyPage } from "./pages/TypographyPage.tsx";
 import { comparePath, variantPath } from "./router.ts";
-import { useGalleryViewport } from "./store.ts";
+import { loadComparePreferencesFromService, useGalleryViewport } from "./store.ts";
 import {
   DEFAULT_PREVIEW_OPTIONS,
   type DesignsResponse,
@@ -145,6 +145,8 @@ function useDesignsQuery() {
         identities: (response.identities ?? []).map((identity) => ({
           ...identity,
           wordmarks: identity.wordmarks ?? {},
+          lockups: identity.lockups ?? {},
+          themes: identity.themes ?? { default: "default", available: ["default"] },
           exportProfiles: identity.exportProfiles ?? {},
         })),
         fonts: response.fonts ?? [],
@@ -191,6 +193,14 @@ function useSpaAnchorNavigation(): void {
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   }, [router]);
+}
+
+function ComparePreferencesBootstrap(): null {
+  useEffect(() => {
+    void loadComparePreferencesFromService();
+  }, []);
+
+  return null;
 }
 
 function DesignsHotReload(): null {
@@ -312,6 +322,7 @@ function RootLayout() {
 
   const body = (
     <PreviewContext.Provider value={previewValue}>
+      <ComparePreferencesBootstrap />
       <DesignsHotReload />
       <Outlet />
     </PreviewContext.Provider>
@@ -467,7 +478,10 @@ function ExportsRoute() {
   return (
     <>
       <MotifBridgeHost data={data} currentItem={null} />
-      <ExportsPage identities={data.identities} />
+      <ExportsPage
+        identities={data.identities}
+        projectRoot={data.projectRoot}
+      />
     </>
   );
 }

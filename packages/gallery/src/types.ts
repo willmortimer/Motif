@@ -65,6 +65,11 @@ export interface GalleryIdentity {
   sourcePath: string;
   marks: Record<string, string>;
   wordmarks: Record<string, string>;
+  lockups: Record<string, string>;
+  themes: {
+    default: string;
+    available: string[];
+  };
   contexts: Record<string, string>;
   exportProfiles: Record<string, string>;
 }

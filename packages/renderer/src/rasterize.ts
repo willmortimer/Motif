@@ -7,9 +7,11 @@ import sharp from "sharp";
 
 import { readSvgSize } from "./boards/svg-utils.ts";
 import {
+  motifSvgBatch,
   motifSvgRender,
   motifSvgVersion,
   resolveMotifSvgBinary,
+  type MotifSvgBatchJob,
 } from "./motif-svg.ts";
 
 export type RasterFormat = "png" | "webp" | "jpeg" | "avif";
@@ -76,16 +78,31 @@ function resolveRasterSize(
   };
 }
 
-function rasterizeWithMotifSvg(
-  svg: string,
-  width: number,
-  height: number,
-): RasterizedImage {
+function requireMotifSvgBinary(): void {
   if (resolveMotifSvgBinary() === undefined) {
     throw new Error(
       "motif-svg binary not found. Set MOTIF_SVG or build native/motif-svg (release or debug). Pass renderer: \"resvg-js\" to use @resvg/resvg-js instead.",
     );
   }
+}
+
+function motifSvgRendererVersionFromCache(): string {
+  const version = motifSvgVersion();
+  const rendererVersion = version.resvg;
+  if (rendererVersion === undefined || rendererVersion.length === 0) {
+    throw new Error(
+      "motif-svg version did not report a resvg version after a successful render",
+    );
+  }
+  return rendererVersion;
+}
+
+function rasterizeWithMotifSvg(
+  svg: string,
+  width: number,
+  height: number,
+): RasterizedImage {
+  requireMotifSvgBinary();
 
   const dir = mkdtempSync(path.join(tmpdir(), "motif-raster-"));
   const svgPath = path.join(dir, "input.svg");
@@ -94,13 +111,7 @@ function rasterizeWithMotifSvg(
     writeFileSync(svgPath, svg, "utf8");
     const rendered = motifSvgRender(svgPath, width, height, pngPath);
     const data = new Uint8Array(readFileSync(pngPath));
-    const version = motifSvgVersion();
-    const rendererVersion = version.resvg;
-    if (rendererVersion === undefined || rendererVersion.length === 0) {
-      throw new Error(
-        "motif-svg version did not report a resvg version after a successful render",
-      );
-    }
+    const rendererVersion = motifSvgRendererVersionFromCache();
     return {
       data,
       width: rendered.width,
@@ -162,6 +173,83 @@ export function rasterizeSvgToPng(
 
   const { width, height } = resolveRasterSize(svg, pixelRatio);
   return rasterizeWithMotifSvg(svg, width, height);
+}
+
+/**
+ * Rasterize many SVG strings to PNG via one `motif-svg batch` process.
+ * Uses the batch stdout `resvg` field for `rendererVersion` (no extra version spawn).
+ */
+export function rasterizeSvgsToPng(
+  items: readonly string[],
+  options: RasterizeSvgOptions = {},
+): RasterizedImage[] {
+  const pixelRatio = options.pixelRatio ?? 1;
+  const renderer = options.renderer ?? "motif-svg";
+
+  if (renderer === "resvg-js") {
+    return items.map((svg) => rasterizeWithResvgJs(svg, options, pixelRatio));
+  }
+
+  if (items.length === 0) {
+    return [];
+  }
+
+  requireMotifSvgBinary();
+
+  const dir = mkdtempSync(path.join(tmpdir(), "motif-raster-batch-"));
+  try {
+    const jobs: MotifSvgBatchJob[] = [];
+
+    for (let i = 0; i < items.length; i += 1) {
+      const svg = items[i]!;
+      const size = resolveRasterSize(svg, pixelRatio);
+      const id = String(i);
+      const svgPath = path.join(dir, `${id}.svg`);
+      const pngPath = path.join(dir, `${id}.png`);
+      writeFileSync(svgPath, svg, "utf8");
+      jobs.push({
+        id,
+        file: svgPath,
+        width: size.width,
+        height: size.height,
+        output: pngPath,
+      });
+    }
+
+    const jobsPath = path.join(dir, "jobs.json");
+    const batch = motifSvgBatch(jobs, jobsPath);
+    if (batch.resvg.length === 0) {
+      throw new Error("motif-svg batch did not report a resvg version");
+    }
+    if (batch.count !== items.length || batch.items.length !== items.length) {
+      throw new Error(
+        `motif-svg batch count mismatch: expected ${String(items.length)}, got ${String(batch.count)}`,
+      );
+    }
+
+    const byId = new Map(batch.items.map((item) => [item.id, item]));
+    const results: RasterizedImage[] = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const id = String(i);
+      const item = byId.get(id);
+      if (item === undefined) {
+        throw new Error(`motif-svg batch missing result for id ${id}`);
+      }
+      const data = new Uint8Array(readFileSync(item.output));
+      results.push({
+        data,
+        width: item.width,
+        height: item.height,
+        format: "png",
+        mediaType: "image/png",
+        renderer: "motif-svg",
+        rendererVersion: batch.resvg,
+      });
+    }
+    return results;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 async function encodeWithSharp(

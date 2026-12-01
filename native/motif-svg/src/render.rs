@@ -39,13 +39,44 @@ fn svg_text_from_bytes(data: &[u8]) -> Result<String, String> {
     }
 }
 
-/// Simple pre-parse guard: reject `<script` or `onload=` (case-insensitive).
+/// Pre-parse guard: reject script, foreignObject, and event-handler attributes.
 pub fn reject_active_content(text: &str) -> Result<(), String> {
     let lower = text.to_ascii_lowercase();
-    if lower.contains("<script") || lower.contains("onload=") {
+    if lower.contains("<script")
+        || lower.contains("<foreignobject")
+        || has_event_handler_attr(&lower)
+    {
         return Err("active content".to_string());
     }
     Ok(())
+}
+
+/// True when an `on*` event-handler attribute assignment is present.
+fn has_event_handler_attr(lower: &str) -> bool {
+    let bytes = lower.as_bytes();
+    let mut i = 0;
+    while i + 2 < bytes.len() {
+        if bytes[i] == b'o' && bytes[i + 1] == b'n' {
+            let before_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+            if before_ok {
+                let mut j = i + 2;
+                while j < bytes.len() && bytes[j].is_ascii_alphabetic() {
+                    j += 1;
+                }
+                if j > i + 2 {
+                    let mut k = j;
+                    while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+                        k += 1;
+                    }
+                    if k < bytes.len() && bytes[k] == b'=' {
+                        return true;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// External means href starting with http:, https:, file:, or //.
@@ -279,6 +310,24 @@ mod tests {
         let err = parse_svg_str(svg).expect_err("script should reject");
         assert_eq!(err, "active content");
         assert!(reject_active_content(svg).is_err());
+    }
+
+    #[test]
+    fn foreign_object_and_handlers_are_rejected() {
+        let foreign = r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+  <foreignObject width="8" height="8"><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>
+</svg>"##;
+        assert_eq!(
+            parse_svg_str(foreign).expect_err("foreignObject"),
+            "active content"
+        );
+        let onclick = r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+  <rect width="8" height="8" fill="#000" onclick="evil()"/>
+</svg>"##;
+        assert_eq!(
+            parse_svg_str(onclick).expect_err("onclick"),
+            "active content"
+        );
     }
 
     #[test]

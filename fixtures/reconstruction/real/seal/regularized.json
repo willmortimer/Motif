@@ -1,0 +1,18 @@
+{
+  "strategy": "regularized",
+  "certainty": "tolerance",
+  "selectionLoss": 207.017352,
+  "diagnostics": [
+    "size=1024x1024",
+    "background=border",
+    "no embedded ICC profile; pixels used as-is from the decoder",
+    "sceneContours=460",
+    "roles=outer:396,hole:64,island:0",
+    "candidates=996"
+  ],
+  "pathCount": 460,
+  "keptPathCount": 9,
+  "keptMinArea": 800,
+  "decision": "reject-full-fit",
+  "reason": "The fitter followed paper grain. The largest bounding boxes are still speckles, not the rings or the hexagon."
+}

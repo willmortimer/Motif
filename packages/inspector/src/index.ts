@@ -4,6 +4,7 @@ export type {
   ObservationDiagnostic,
   ObservationMeasurement,
   ObservationResult,
+  ResolvedObservationGeometry,
 } from "./observations.ts";
 export type {
   HoleInspection,

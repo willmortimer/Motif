@@ -1,0 +1,110 @@
+{
+  "maskSha256": "d2f8c35be74c7e54d7857b7dbc91eccacfb8e47e647456e0c639fec0265bb29c",
+  "componentCount": 470,
+  "largest": [
+    {
+      "id": "c208",
+      "bounds": {
+        "x": 456,
+        "y": 204,
+        "width": 62,
+        "height": 45
+      },
+      "holeCount": 5,
+      "colorLabel": "color-1",
+      "parent": null,
+      "maxDistance": 10.0
+    },
+    {
+      "id": "c30",
+      "bounds": {
+        "x": 361,
+        "y": 723,
+        "width": 53,
+        "height": 43
+      },
+      "holeCount": 0,
+      "colorLabel": "color-1",
+      "parent": null,
+      "maxDistance": 10.394
+    },
+    {
+      "id": "c166",
+      "bounds": {
+        "x": 697,
+        "y": 307,
+        "width": 41,
+        "height": 48
+      },
+      "holeCount": 6,
+      "colorLabel": "color-1",
+      "parent": null,
+      "maxDistance": 10.597
+    },
+    {
+      "id": "c214",
+      "bounds": {
+        "x": 504,
+        "y": 196,
+        "width": 47,
+        "height": 37
+      },
+      "holeCount": 0,
+      "colorLabel": "color-1",
+      "parent": null,
+      "maxDistance": 9.197
+    },
+    {
+      "id": "c14",
+      "bounds": {
+        "x": 408,
+        "y": 749,
+        "width": 46,
+        "height": 32
+      },
+      "holeCount": 2,
+      "colorLabel": "color-1",
+      "parent": null,
+      "maxDistance": 10.791
+    },
+    {
+      "id": "c6",
+      "bounds": {
+        "x": 496,
+        "y": 766,
+        "width": 56,
+        "height": 22
+      },
+      "holeCount": 3,
+      "colorLabel": "color-1",
+      "parent": null,
+      "maxDistance": 10.197
+    },
+    {
+      "id": "c310",
+      "bounds": {
+        "x": 359,
+        "y": 546,
+        "width": 23,
+        "height": 49
+      },
+      "holeCount": 2,
+      "colorLabel": "color-4",
+      "parent": null,
+      "maxDistance": 8.0
+    },
+    {
+      "id": "c190",
+      "bounds": {
+        "x": 357,
+        "y": 257,
+        "width": 34,
+        "height": 33
+      },
+      "holeCount": 1,
+      "colorLabel": "color-1",
+      "parent": null,
+      "maxDistance": 9.391
+    }
+  ]
+}

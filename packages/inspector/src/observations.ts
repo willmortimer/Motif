@@ -37,6 +37,12 @@ export interface ObservationResult {
   overlaySvg: string;
 }
 
+/** Optional resolved usvg geometry (root SVG user space) for overlays. */
+export interface ResolvedObservationGeometry {
+  anchors: Point[];
+  extrema: Point[];
+}
+
 function localName(el: Element): string {
   return (el.localName ?? el.nodeName).toLowerCase();
 }
@@ -210,12 +216,20 @@ function pathFromElement(
  * Build structured geometry observations and an SVG overlay for path anchors
  * and curve extrema. Measurements come from `@motif/geometry` `measurePath`
  * (never labels fixed samples as exact).
+ *
+ * When `resolved` is provided (from motif-svg / inspectSvg), overlays and
+ * anchor/extremum markers use those root-user-space coordinates instead of the
+ * untransformed source path parser points.
  */
-export function buildObservations(svg: string): ObservationResult {
+export function buildObservations(
+  svg: string,
+  options?: { resolved?: ResolvedObservationGeometry },
+): ObservationResult {
   const diagnostics: ObservationDiagnostic[] = [];
   const measurements: ObservationMeasurement[] = [];
   const allAnchors: Point[] = [];
   const allExtrema: Point[] = [];
+  const preferResolved = options?.resolved !== undefined;
 
   let doc: SvgDocument;
   try {
@@ -293,35 +307,37 @@ export function buildObservations(svg: string): ObservationResult {
           measurements.push(measurement);
         }
 
-        const { anchors, extrema } = collectAnchorsAndExtrema(path.segments);
-        allAnchors.push(...anchors);
-        allExtrema.push(...extrema);
+        if (!preferResolved) {
+          const { anchors, extrema } = collectAnchorsAndExtrema(path.segments);
+          allAnchors.push(...anchors);
+          allExtrema.push(...extrema);
 
-        for (const [i, point] of anchors.entries()) {
-          measurements.push({
-            name: `anchor-${i}`,
-            value: point[0],
-            unit: "user",
-            method: "analytic",
-            tolerance: null,
-            certainty: "exact",
-            pathId: path.id,
-            point,
-            kind: "anchor",
-          });
-        }
-        for (const [i, point] of extrema.entries()) {
-          measurements.push({
-            name: `extremum-${i}`,
-            value: point[1],
-            unit: "user",
-            method: "derivative-roots",
-            tolerance: null,
-            certainty: "exact",
-            pathId: path.id,
-            point,
-            kind: "extremum",
-          });
+          for (const [i, point] of anchors.entries()) {
+            measurements.push({
+              name: `anchor-${i}`,
+              value: point[0],
+              unit: "user",
+              method: "analytic",
+              tolerance: null,
+              certainty: "exact",
+              pathId: path.id,
+              point,
+              kind: "anchor",
+            });
+          }
+          for (const [i, point] of extrema.entries()) {
+            measurements.push({
+              name: `extremum-${i}`,
+              value: point[1],
+              unit: "user",
+              method: "derivative-roots",
+              tolerance: null,
+              certainty: "exact",
+              pathId: path.id,
+              point,
+              kind: "extremum",
+            });
+          }
         }
       }
     }
@@ -345,9 +361,46 @@ export function buildObservations(svg: string): ObservationResult {
     });
   }
 
+  let overlayAnchors = allAnchors;
+  let overlayExtrema = allExtrema;
+  if (options?.resolved !== undefined) {
+    overlayAnchors = options.resolved.anchors;
+    overlayExtrema = options.resolved.extrema;
+    for (const [i, point] of overlayAnchors.entries()) {
+      measurements.push({
+        name: `anchor-${i}`,
+        value: point[0],
+        unit: "user",
+        method: "analytic",
+        tolerance: null,
+        certainty: "exact",
+        point,
+        kind: "anchor",
+      });
+    }
+    for (const [i, point] of overlayExtrema.entries()) {
+      measurements.push({
+        name: `extremum-${i}`,
+        value: point[1],
+        unit: "user",
+        method: "derivative-roots",
+        tolerance: null,
+        certainty: "exact",
+        point,
+        kind: "extremum",
+      });
+    }
+  }
+
   return {
     measurements,
     diagnostics,
-    overlaySvg: buildOverlaySvg(width, height, viewBox, allAnchors, allExtrema),
+    overlaySvg: buildOverlaySvg(
+      width,
+      height,
+      viewBox,
+      overlayAnchors,
+      overlayExtrema,
+    ),
   };
 }

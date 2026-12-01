@@ -1,14 +1,14 @@
 # Architecture
 
-## Current implementation (v0.3B)
+## Current implementation (v0.3C)
 
 The gallery is a React app. Creative agent tools live in `@motif/mcp` and call the HTTP service. They do not import CLI command modules. Production raster uses `native/motif-svg`. `@resvg/resvg-js` remains only for an explicit `renderer: "resvg-js"` profile.
 
-**Supported.** `ResolvedDesignRevision` and `DesignRenderOutput`. A parameter change changes `revisionHash`. Node render bytes are hashed and published before a job can succeed. Cancellation does not leave a successful receipt, and a second service does not steal a job whose owner pid is alive. Inspection uses `@motif/svg-document` and `@motif/geometry`. Studies separate generate, evaluate, select, adopt, and promote.
+**Supported.** Design revision and render identity are separate hashes. The design revision covers transitive local sources and does not hash a profile. Render identity covers the full profile content, font digests, and output parameters. `artifact.qualify` reads the object store. Board render, recipe preview and export, and identity qualify and export are service operations with published artifacts. `motif-svg batch` rasters many SVGs in one process. Inspection overlays prefer usvg-resolved anchors, extrema, and ink bounds; the source document remains available. The service accepts one registered project root plus an explicit filesystem allowlist, requires a loopback host, bounds body size, and requires the session token for mutations. Cancellation still cannot leave a successful receipt. Compare preferences are rows in the service database.
 
-**Experimental.** Board render and identity export are not service operations yet, so the matching MCP tools report `not_implemented`. Reconstruction fitting is qualified on synthetic fixtures, including a two-bar mark, and is not yet qualified on a supplied real logo.
+**Experimental.** On the three generated concepts, segmentation finds the mark, and both the faithful trace and the regularized fit follow paper grain. Those automatic results are rejected in `fixtures/reconstruction/real/receipt.json`. The adopted files are agent-authored designs. Synthetic fixtures, including the two-bar mark, remain the fitter's regression set.
 
-**Absent.** Replacing Paper.js, adding Skia, Kurbo, or differentiable rendering, and calling a model provider from Motif.
+**Absent.** Replacing Paper.js, adding Skia, Kurbo, or differentiable rendering, a long-lived `motif-svg` daemon, and calling a model provider from Motif.
 
 ## System overview
 

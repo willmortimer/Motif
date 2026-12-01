@@ -1,0 +1,18 @@
+{
+  "strategy": "regularized",
+  "certainty": "tolerance",
+  "selectionLoss": 583.813774,
+  "diagnostics": [
+    "size=1024x1024",
+    "background=border",
+    "no embedded ICC profile; pixels used as-is from the decoder",
+    "sceneContours=1300",
+    "roles=outer:209,hole:1089,island:2",
+    "candidates=2111"
+  ],
+  "pathCount": 1300,
+  "keptPathCount": 12,
+  "keptMinArea": 800,
+  "decision": "reject-full-fit",
+  "reason": "The fitter followed paper grain. The largest bounding boxes are speckles, not the ribbon."
+}

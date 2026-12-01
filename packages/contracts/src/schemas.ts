@@ -116,6 +116,11 @@ export const ResolvedDesignRevisionSchema = z
     resolvedArgs: z.record(z.string(), z.unknown()),
     renderProfileId: z.string(),
     revisionHash: z.string(),
+    renderIdentity: z.string().optional(),
+    assetDigest: z.string().optional(),
+    seed: z.number().optional(),
+    time: z.number().optional(),
+    frame: z.number().optional(),
   })
   .strict();
 
@@ -127,6 +132,7 @@ export const DesignRenderOutputSchema = z
     geometry: ArtifactRefSchema.optional(),
     inspection: ArtifactRefSchema.optional(),
     revisionHash: z.string(),
+    renderIdentity: z.string().optional(),
     diagnostics: z.array(DiagnosticSchema),
     renderer: z.string(),
     rendererVersion: z.string(),
@@ -159,6 +165,10 @@ export const MotifOperationSchema = z.enum([
   "evaluation.record",
   "artifact.qualify",
   "identity.export",
+  "identity.qualify",
+  "study.render-board",
+  "recipe.preview",
+  "recipe.export",
 ]);
 
 export const OperationRequestSchema = z
@@ -296,6 +306,77 @@ export const ExportManifestSchema = z
   })
   .strict();
 
+export const RenderIdentityProfileSchema = z
+  .object({
+    id: z.string(),
+    width: z.number().positive(),
+    height: z.number().positive(),
+    format: z.string(),
+    background: z.string().nullable(),
+    renderer: z.string(),
+    rendererVersion: z.string(),
+    pixelRatio: z.number().positive(),
+  })
+  .strict();
+
+export const DesignRevisionIdentitySchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    projectId: z.string(),
+    designId: z.string(),
+    variantId: z.string(),
+    sourceDigest: z.string(),
+    dependencyDigest: z.string(),
+    assetDigest: z.string(),
+    resolvedArgs: z.record(z.string(), z.unknown()),
+    seed: z.number(),
+    time: z.number(),
+    frame: z.number(),
+  })
+  .strict();
+
+export const RenderIdentitySchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    designRevision: z.string(),
+    profile: RenderIdentityProfileSchema,
+    fontDigests: z.array(z.string()),
+    output: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+
+export const QualificationMeasurementSchema = z
+  .object({
+    name: z.string(),
+    value: z.number().nullable(),
+    unit: z.string(),
+    certainty: MeasurementCertaintySchema,
+    method: z.string(),
+  })
+  .strict();
+
+export const QualificationReceiptSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    policyId: z.string(),
+    artifactSha256: z.string(),
+    passed: z.boolean(),
+    missing: z.array(z.string()),
+    measurements: z.array(QualificationMeasurementSchema),
+    diagnostics: z.array(DiagnosticSchema),
+  })
+  .strict();
+
+export const ProjectBindingSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    projectRoot: z.string(),
+    allowlist: z.array(z.string()),
+    requireLoopback: z.boolean(),
+    mutationRequiresSession: z.boolean(),
+  })
+  .strict();
+
 export const JobStateSchema = z.enum(["queued", "running", "succeeded", "failed", "cancelled"]);
 
 export const JobRecordSchema = z
@@ -333,3 +414,7 @@ export type IdentityDefinition = z.infer<typeof IdentityDefinitionSchema>;
 export type ExportManifest = z.infer<typeof ExportManifestSchema>;
 export type JobState = z.infer<typeof JobStateSchema>;
 export type JobRecord = z.infer<typeof JobRecordSchema>;
+export type DesignRevisionIdentity = z.infer<typeof DesignRevisionIdentitySchema>;
+export type RenderIdentity = z.infer<typeof RenderIdentitySchema>;
+export type QualificationReceipt = z.infer<typeof QualificationReceiptSchema>;
+export type ProjectBinding = z.infer<typeof ProjectBindingSchema>;

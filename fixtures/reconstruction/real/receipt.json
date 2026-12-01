@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "kind": "reconstruction-review",
+  "reviewer": "agent-assisted",
+  "concepts": [
+    {
+      "id": "seal",
+      "source": "fixtures/reconstruction/real/seal/original.png",
+      "decisions": [
+        {
+          "artifact": "faithful.svg",
+          "decision": "reject",
+          "reason": "The faithful trace follows stamp scatter and paper grain (1553086 bytes) instead of the seal."
+        },
+        {
+          "artifact": "regularized.svg",
+          "decision": "reject",
+          "reason": "460 contours, selectionLoss 207, certainty tolerance. The kept paths are speckles, not the rings or the hexagon."
+        },
+        {
+          "artifact": "parametric.design.ts",
+          "decision": "accept",
+          "reason": "Two rings, a hexagon, and a triangular notch match the segmentation. Stamp wobble stays out of the adopted drawing."
+        }
+      ],
+      "adopted": "adopted.svg",
+      "optimized": "optimized.svg",
+      "preview": "preview-32.png",
+      "export": "production/mark.svg"
+    },
+    {
+      "id": "architectural",
+      "source": "fixtures/reconstruction/real/architectural/original.png",
+      "decisions": [
+        {
+          "artifact": "faithful.svg",
+          "decision": "reject",
+          "reason": "The faithful trace follows ink splatter and paper grain instead of the pavilion."
+        },
+        {
+          "artifact": "regularized.svg",
+          "decision": "reject",
+          "reason": "866 contours, selectionLoss 389, certainty inferred. The kept paths are speckles, not the lintel or the piers."
+        },
+        {
+          "artifact": "parametric.design.ts",
+          "decision": "accept",
+          "reason": "One gable and three piers, the center one taller, match the segmentation. Drips are not part of the mark."
+        }
+      ],
+      "adopted": "adopted.svg",
+      "optimized": "optimized.svg",
+      "preview": "preview-32.png",
+      "export": "production/mark.svg"
+    },
+    {
+      "id": "organic",
+      "source": "fixtures/reconstruction/real/organic/original.png",
+      "decisions": [
+        {
+          "artifact": "faithful.svg",
+          "decision": "reject",
+          "reason": "The faithful trace follows grain inside the ribbon instead of one editable curve."
+        },
+        {
+          "artifact": "regularized.svg",
+          "decision": "reject",
+          "reason": "1300 contours, selectionLoss 584, certainty tolerance. The kept paths are speckles, not the ribbon."
+        },
+        {
+          "artifact": "parametric.design.ts",
+          "decision": "accept",
+          "reason": "One filled cubic ribbon matches the segmentation. The curve is smoother than the raster. Circles and rectangles were not used."
+        }
+      ],
+      "adopted": "adopted.svg",
+      "optimized": "optimized.svg",
+      "preview": "preview-32.png",
+      "export": "production/mark.svg"
+    }
+  ]
+}

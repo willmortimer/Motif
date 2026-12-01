@@ -13,6 +13,11 @@ import {
 import { ConstructPanel } from "../design-workspace/ConstructPanel.tsx";
 import { DesignMetadataPanel } from "../design-workspace/DesignMetadataPanel.tsx";
 import { EvaluatePanel } from "../design-workspace/EvaluatePanel.tsx";
+import {
+  inkBoundsToWorldRect,
+  overlaysFromInspectionGeometry,
+  type InspectionGeometryOverlay,
+} from "../design-workspace/geometry-overlays.ts";
 import { InspectPanel } from "../design-workspace/InspectPanel.tsx";
 import { exposedArgs, resolvedArgs } from "../design-workspace/args.ts";
 import { designPath, renderPath } from "../router.ts";
@@ -85,11 +90,21 @@ export function DesignDetailPage({
   const [renderConstruction, setRenderConstruction] = useState<
     GalleryConstructionGraph | undefined
   >(undefined);
+  const [inspectionGeometry, setInspectionGeometry] = useState<
+    InspectionGeometryOverlay | undefined
+  >(undefined);
   const [serviceHealth, setServiceHealth] = useState<ServiceHealth>("unknown");
   const [paramRenderPending, setParamRenderPending] = useState(false);
   const [revisionHash, setRevisionHash] = useState<string | null>(null);
   const renderGenerationRef = useRef(0);
   const objectUrlRef = useRef<string | undefined>(undefined);
+
+  const applyRenderGeneration = (generation: number) => {
+    if (generation !== renderGenerationRef.current) {
+      return false;
+    }
+    return true;
+  };
 
   const hasParamOverrides = Boolean(
     argOverrides && Object.keys(argOverrides).length > 0,
@@ -157,16 +172,18 @@ export function DesignDetailPage({
             }),
           );
           const job = await waitForJob(jobId, controller.signal);
-          if (generation !== renderGenerationRef.current) {
+          if (!applyRenderGeneration(generation)) {
             return;
           }
           if (job.state !== "succeeded") {
-            setRenderConstruction(undefined);
-            setRevisionHash(null);
+            if (applyRenderGeneration(generation)) {
+              setRenderConstruction(undefined);
+              setRevisionHash(null);
+            }
             return;
           }
           const hash = pickRevisionHashFromJob(job);
-          if (generation === renderGenerationRef.current) {
+          if (applyRenderGeneration(generation)) {
             setRevisionHash(hash ?? null);
           }
           const constructionSha = pickConstructionArtifactSha256(job);
@@ -175,10 +192,10 @@ export function DesignDetailPage({
               constructionSha,
               controller.signal,
             );
-            if (generation === renderGenerationRef.current) {
+            if (applyRenderGeneration(generation)) {
               setRenderConstruction(graph);
             }
-          } else if (generation === renderGenerationRef.current) {
+          } else if (applyRenderGeneration(generation)) {
             setRenderConstruction(undefined);
           }
           if (!hasParamOverrides) {
@@ -189,7 +206,7 @@ export function DesignDetailPage({
             return;
           }
           const objectUrl = await fetchArtifactObjectUrl(digest, controller.signal);
-          if (generation !== renderGenerationRef.current) {
+          if (!applyRenderGeneration(generation)) {
             URL.revokeObjectURL(objectUrl);
             return;
           }
@@ -205,12 +222,12 @@ export function DesignDetailPage({
           ) {
             return;
           }
-          if (generation !== renderGenerationRef.current) {
+          if (!applyRenderGeneration(generation)) {
             return;
           }
           setRenderConstruction(undefined);
         } finally {
-          if (generation === renderGenerationRef.current) {
+          if (applyRenderGeneration(generation)) {
             setParamRenderPending(false);
           }
         }
@@ -259,6 +276,11 @@ export function DesignDetailPage({
     };
   }, [selectedNode]);
 
+  const inspectionInkBounds = useMemo(
+    () => inkBoundsToWorldRect(inspectionGeometry?.inkBounds),
+    [inspectionGeometry],
+  );
+
   const overlays: readonly ArtboardOverlayAnchor[] = useMemo(() => {
     const anchors: ArtboardOverlayAnchor[] = [
       {
@@ -278,8 +300,10 @@ export function DesignDetailPage({
         ),
       });
     }
+    // Anchors/extrema from inspectSvg / motif-svg resolved — already root user space.
+    anchors.push(...overlaysFromInspectionGeometry(inspectionGeometry));
     return anchors;
-  }, [selectedNode, viewBox]);
+  }, [inspectionGeometry, selectedNode, viewBox]);
 
   const showServiceUnavailable =
     hasParamOverrides && serviceHealth === "unavailable";
@@ -343,11 +367,22 @@ export function DesignDetailPage({
             pixelHeight={design.canvas.height}
             viewBox={viewBox}
             options={preview}
+            {...(inspectionInkBounds !== undefined
+              ? { inkBounds: inspectionInkBounds }
+              : {})}
             {...(selectionBounds !== undefined ? { selectionBounds } : {})}
             overlays={overlays}
           />
         </div>
         <aside className="rounded-[14px] border border-line bg-surface p-4">
+          <p
+            className="m-0 mb-3 text-[0.8rem] text-paper-muted"
+            role="status"
+            aria-label="Design revision"
+            data-testid="design-revision"
+          >
+            {revisionHash ? `Revision ${revisionHash}` : "Revision pending"}
+          </p>
           <Tabs.Root
             value={workspaceTab}
             onValueChange={(value) => {
@@ -375,6 +410,8 @@ export function DesignDetailPage({
                 variant={variant}
                 variantId={variantId}
                 svgSrc={artworkSrc}
+                inspectionGeometry={inspectionGeometry}
+                onInspectionGeometry={setInspectionGeometry}
               />
             </Tabs.Panel>
             <Tabs.Panel value="evaluate">

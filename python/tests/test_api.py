@@ -168,22 +168,19 @@ def test_create_job_and_cancel_queued_job(tmp_path: Path) -> None:
 
 def test_migrate_route_calls_legacy_cache(tmp_path: Path) -> None:
     server_root = tmp_path / "server"
-    target = tmp_path / "target"
     server_root.mkdir()
-    target.mkdir()
     app = create_app(project_root=server_root, workers=0)
     with TestClient(app) as client:
         response = client.post(
             "/api/v1/projects/migrate",
-            json={"projectRoot": str(target)},
+            json={"projectRoot": str(server_root)},
         )
     assert response.status_code == 200
     body = response.json()
     assert body["ok"] is True
     assert body["receipt"]["indexPresent"] is False
     assert body["receipt"]["imported"] == 0
-    assert (target / ".motif" / "cache" / "migration-receipt.json").is_file()
-    assert not (server_root / ".motif" / "cache" / "migration-receipt.json").exists()
+    assert (server_root / ".motif" / "cache" / "migration-receipt.json").is_file()
 
 
 def test_staged_node_publish_matches_receipt_hash(tmp_path: Path) -> None:

@@ -20,6 +20,7 @@
     "@motif/core": "workspace:*",
     "@motif/project": "workspace:*",
     "@motif/renderer": "workspace:*",
+    "@motif/theme": "workspace:*",
     "tsx": "catalog:"
   },
   "devDependencies": {

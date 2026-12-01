@@ -8,9 +8,9 @@ Use Motif to author, render, compare, inspect, validate, and export visual artif
 
 ## Capability boundary
 
-**Supported.** `motif list`, `motif render`, `motif inspect`, `motif validate`, `motif board`, `motif export`, `motif diff`, and `motif job list`. `motif render` without `--service` stays local and names its raster backend. With the service running, MCP tools `list_designs`, `render_design`, `inspect_artifact`, `compare_artifacts`, `validate_artifact`, `reconstruct`, `evaluate`, `adopt`, `jobs`, and `observe` call that service.
+**Supported.** `motif list`, `motif render`, `motif inspect`, `motif validate`, `motif board`, `motif export`, `motif diff`, and `motif job list`. `motif render` without `--service` stays local and names its raster backend. With the service running, MCP tools `list_designs`, `render_design`, `inspect_artifact`, `compare_artifacts`, `validate_artifact`, `qualify_artifact`, `render_board`, `export_recipe`, `qualify_identity`, `export_identity`, `reconstruct`, `evaluate`, `adopt`, `jobs`, and `observe` call that service. `validate_artifact` reads a stored receipt. `qualify_artifact` loads stored bytes.
 
-**Experimental.** MCP `render_board` and `export_recipe` return `not_implemented`. Reconstruction studies write a design module only through adopt.
+**Experimental.** Reconstruction studies write a design module only through adopt. Automatic traces of a textured raster are not a production mark until a person accepts them.
 
 **Absent.** Do not ask Motif to call a model provider, add a pen tool, or switch the MCP SDK to v2. `get_design_schema` is not a tool. `motif reconstruct`, `motif evaluate`, and `motif adopt` are not CLI verbs.
 

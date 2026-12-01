@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "milestone": "v0.3C",
+  "testedBase": "f2fbbaefcdba4c79a42078eba1985daf08cfd7d1",
+  "releaseCommit": "the commit that adds this file; its parent is testedBase",
+  "done": true,
+  "reason": "The v0.3C acceptance rows passed. Automatic traces of the three generated concepts were rejected; the adopted marks are agent-authored parametric designs. This closure does not include optical refinement.",
+  "rows": [
+    {
+      "id": "design-revision-invalidation",
+      "result": "pass",
+      "evidence": "@motif/service execute tests: editing an imported helper changes the design revision. Included in mise run verify (pnpm test, 76.54s)."
+    },
+    {
+      "id": "render-identity-invalidation",
+      "result": "pass",
+      "evidence": "The same service tests: a profile-content change changes renderIdentity and leaves the design revision in place."
+    },
+    {
+      "id": "independent-qualification",
+      "result": "pass",
+      "evidence": "uv run pytest: 118 passed. test_qualify fails a policy when ink bounds are absent and does not accept a caller symmetry claim."
+    },
+    {
+      "id": "board-parity",
+      "result": "pass",
+      "evidence": "python/tests/test_boards.py renders showcase board north-review twice and keeps one sha256. Gallery, CLI, and MCP call POST /api/v1/boards/render."
+    },
+    {
+      "id": "identity-manifest",
+      "result": "pass",
+      "evidence": "python/tests/test_identity_export.py. The manifest file ids are the approved roles, not a favicon-only bundle."
+    },
+    {
+      "id": "batch-raster",
+      "result": "pass",
+      "evidence": "cargo test in native/motif-svg: 9 passed, including batch_of_two_svgs_reports_count_2_and_resvg_0_50_0. Renderer batch test expects one version probe."
+    },
+    {
+      "id": "resolved-inspection",
+      "result": "pass",
+      "evidence": "cargo test resolved_translated_use_reports_origin_at_40_25. Gallery overlays consume those resolved coordinates."
+    },
+    {
+      "id": "service-binding",
+      "result": "pass",
+      "evidence": "python/tests/test_binding.py. A projectRoot outside the allowlist is 403 and does not load a design."
+    },
+    {
+      "id": "playwright-artwork-change",
+      "result": "pass",
+      "evidence": "e2e/gallery.qualification.spec.ts: 5 passed (19.3s). Ink #ff00aa is in the SVG, the revision changes, and a late older response does not replace it."
+    },
+    {
+      "id": "persisted-preference",
+      "result": "pass",
+      "evidence": "The same Playwright run: compare preference survives reload via the service. test_preferences.py is in the 118 passed."
+    },
+    {
+      "id": "three-real-concepts",
+      "result": "pass",
+      "evidence": "fixtures/reconstruction/real/{seal,architectural,organic}. receipt.json accepts the parametric designs and rejects the faithful traces and regularized fits."
+    },
+    {
+      "id": "clean-install-with-scripts",
+      "result": "pass",
+      "evidence": "Worktree /tmp/motif-v03c-clean from testedBase, rsynced with the working tree. pnpm install --frozen-lockfile (not --ignore-scripts) added 468 packages. uv sync installed the Python environment. cargo build --release produced motif-svg resvg 0.50.0. canvas.node is present."
+    },
+    {
+      "id": "javascript-verify",
+      "result": "pass",
+      "evidence": "mise run verify exit 0. typecheck 14.11s, pnpm test 76.54s, pack smoke 52.20s including smoke ok: @motif/mcp packed and installed."
+    },
+    {
+      "id": "rust-tests",
+      "result": "pass",
+      "evidence": "cargo test in native/motif-svg: 9 passed."
+    },
+    {
+      "id": "architecture-docs",
+      "result": "pass",
+      "evidence": "README, docs/03_ARCHITECTURE.md, docs/04_STACK_AND_DEPENDENCIES.md, docs/13_ROADMAP.md, docs/14_OPEN_QUESTIONS_AND_DECISIONS.md, and docs/AGENTS.md name v0.3C supported, experimental, and absent capabilities."
+    },
+    {
+      "id": "final-receipt",
+      "result": "pass",
+      "evidence": "This file. testedBase is f2fbbaefcdba4c79a42078eba1985daf08cfd7d1. The release commit is the commit that adds this file."
+    }
+  ]
+}

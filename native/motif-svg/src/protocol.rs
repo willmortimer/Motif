@@ -1,6 +1,6 @@
 //! JSON stdout protocol helpers for motif-svg.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::process::ExitCode;
 
 /// Version string reported by `motif-svg version` (matches Cargo.toml `resvg` pin line).
@@ -54,6 +54,68 @@ pub struct RenderOut {
 pub struct GeometryOut {
     pub ok: bool,
     pub nodes: usize,
+}
+
+/// Jobs file for `motif-svg batch --jobs <file>`.
+#[derive(Debug, Deserialize)]
+pub struct BatchJobs {
+    pub items: Vec<BatchJobItem>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BatchJobItem {
+    pub id: String,
+    pub file: String,
+    pub width: u32,
+    pub height: u32,
+    pub output: String,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct BatchOut {
+    pub ok: bool,
+    pub name: &'static str,
+    pub resvg: &'static str,
+    pub count: usize,
+    pub items: Vec<BatchItemOut>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct BatchItemOut {
+    pub id: String,
+    pub width: u32,
+    pub height: u32,
+    pub output: String,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct BoundsRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct ResolvedNode {
+    pub id: Option<String>,
+    pub tag: String,
+    pub anchors: Vec<[f64; 2]>,
+    pub extrema: Vec<[f64; 2]>,
+    pub bounds: BoundsRect,
+}
+
+/// Success payload for `motif-svg resolved --file <svg>`.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct ResolvedOut {
+    pub ok: bool,
+    pub name: &'static str,
+    pub resvg: &'static str,
+    #[serde(rename = "viewBox")]
+    pub view_box: [f64; 4],
+    #[serde(rename = "inkBounds")]
+    pub ink_bounds: Option<BoundsRect>,
+    pub nodes: Vec<ResolvedNode>,
 }
 
 pub fn print_json<T: Serialize>(value: &T) -> ExitCode {

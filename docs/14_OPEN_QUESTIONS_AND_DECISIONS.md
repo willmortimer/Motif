@@ -1,12 +1,20 @@
 # Open Questions and Decisions
 
+## v0.3C decisions
+
+**Supported.** A design revision hashes transitive local sources and resolved arguments, not the render profile. Render identity hashes the design revision plus profile content, font digests, and output parameters. `artifact.qualify` loads stored bytes and fails closed when a mandatory measurement is missing. `render_board`, `export_recipe`, `qualify_identity`, and `export_identity` call the service. Identity export lists the approved roles and does not stop at a favicon recipe. `motif-svg batch` is one process and no daemon. Inspection overlays use resolved geometry. The service rejects a `projectRoot` outside its allowlist. Mutations require the loopback session token. Compare preferences persist in SQLite.
+
+**Experimental.** The three generated concepts were reconstructed with an agent in the loop. Faithful traces and regularized fits of those rasters are rejected in `fixtures/reconstruction/real/receipt.json`. Synthetic bars remain a fitter fixture, not a stand-in for that row.
+
+**Absent.** Do not add Skia, Kurbo, differentiable rendering, a pen tool, or MCP SDK v2. Do not replace React, FastAPI, SQLite, native resvg, OpenCV, or Paper.js. Optical refinement stays out of v0.3C.
+
 ## v0.3B decisions
 
 **Supported.** Production raster is native `motif-svg` (resvg 0.50). The Node resvg binding is opt-in. Study promote does not write a design module. Adopt requires an explicit `.design.ts` destination. Identity mark and wordmark roles are `primary`, `secondary`, `mono`, and `small`. Measurements name certainty, and a fixed sample count is never `exact`. MCP creative tools call the service.
 
-**Experimental.** `render_board` and `export_recipe` stay `not_implemented` until those operations exist on the service. The gallery may render a revision only when the service is up; otherwise it keeps the last artwork and says the service is unavailable.
+**Superseded by v0.3C.** Board render and recipe export are service operations. Compare preferences persist. Generated concepts are in `fixtures/reconstruction/real/`.
 
-**Absent.** Do not add Skia, Kurbo, differentiable rendering, a pen tool, or MCP SDK v2 to close v0.3B. Do not download a logo for qualification. A real generated PNG has to be supplied at `fixtures/reconstruction/real/`.
+**Absent.** Do not add Skia, Kurbo, differentiable rendering, a pen tool, or MCP SDK v2. Do not download a logo for qualification.
 
 ## Naming
 
