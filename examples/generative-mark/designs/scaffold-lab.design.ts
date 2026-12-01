@@ -75,7 +75,6 @@ export const Default = defineVariant({
   status: "featured",
   seed: 12345,
   time: 0,
-  args: {},
 });
 
 export const MidPulse = defineVariant({

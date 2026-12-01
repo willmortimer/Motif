@@ -172,16 +172,28 @@ importers:
 
   examples/from-existing-lattice:
     dependencies:
+      '@motif/adapter-canvas':
+        specifier: workspace:*
+        version: link:../../packages/adapter-canvas
       motif:
         specifier: workspace:*
         version: link:../../packages/motif
     devDependencies:
+      '@motif/project':
+        specifier: workspace:*
+        version: link:../../packages/project
+      '@motif/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
       '@types/node':
         specifier: ^22.15.30
         version: 22.20.1
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.1)(jiti@2.7.0)(jsdom@26.1.0(canvas@3.2.3))(tsx@4.23.1)
 
   examples/from-existing-tilde:
     dependencies:
@@ -201,6 +213,28 @@ importers:
       '@motif/adapter-canvas':
         specifier: workspace:*
         version: link:../../packages/adapter-canvas
+      motif:
+        specifier: workspace:*
+        version: link:../../packages/motif
+    devDependencies:
+      '@motif/project':
+        specifier: workspace:*
+        version: link:../../packages/project
+      '@motif/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.1
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.1)(jiti@2.7.0)(jsdom@26.1.0(canvas@3.2.3))(tsx@4.23.1)
+
+  examples/showcase:
+    dependencies:
       motif:
         specifier: workspace:*
         version: link:../../packages/motif

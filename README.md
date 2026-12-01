@@ -40,6 +40,7 @@ mise run dev:generative               # adapters-generative on :4175
 mise run view adapters-storybook
 mise run view adapters-framework
 mise run view generative-mark
+mise run view showcase
 ```
 
 

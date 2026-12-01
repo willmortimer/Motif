@@ -151,6 +151,61 @@ export async function runRender(
 
       cacheStatus = "miss";
       const current = ensureRendered();
+
+      // Raster adapters (canvas-2d) already emit PNG bytes — skip SVG require.
+      if (
+        current.raster !== undefined &&
+        current.svg === undefined &&
+        (format === "png" ||
+          format === "webp" ||
+          format === "jpeg" ||
+          format === "avif")
+      ) {
+        const rasterPng = current.raster;
+        if (format === "png") {
+          await writeArtifact(absolutePath, rasterPng);
+          const contentHash = artifactHash(rasterPng);
+          await cacheCtx.cache.set(cacheKey, rasterPng, {
+            format,
+            width: current.artifact.width,
+            height: current.artifact.height,
+            designId,
+            variantId,
+          });
+          artifacts.push({
+            format,
+            path: relativeOutputPath(project.root, absolutePath),
+            absolutePath,
+            width: current.artifact.width,
+            height: current.artifact.height,
+            hash: contentHash,
+            sha256: contentHash,
+          });
+          continue;
+        }
+
+        const encoded = await encodePngToFormat(rasterPng, format);
+        await writeArtifact(absolutePath, encoded.data);
+        const contentHash = artifactHash(encoded.data);
+        await cacheCtx.cache.set(cacheKey, encoded.data, {
+          format,
+          width: encoded.width,
+          height: encoded.height,
+          designId,
+          variantId,
+        });
+        artifacts.push({
+          format,
+          path: relativeOutputPath(project.root, absolutePath),
+          absolutePath,
+          width: encoded.width,
+          height: encoded.height,
+          hash: contentHash,
+          sha256: contentHash,
+        });
+        continue;
+      }
+
       const rawSvg = requireRenderedSvg(current, { designId, variantId });
       const svg = flags.optimize
         ? optimizeSvg(rawSvg, { mode: "production" })

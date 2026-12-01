@@ -36,6 +36,11 @@ const brandIdentityRoot = path.resolve(
   "../../../examples/brand-identity",
 );
 
+const adaptersGenerativeRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../examples/adapters-generative",
+);
+
 const tempDirs: string[] = [];
 
 interface CapturedIo {
@@ -854,6 +859,38 @@ describe("runRender", () => {
     expect(pngBytes[3]).toBe(0x47);
     expect(webpBytes.subarray(0, 4).toString("ascii")).toBe("RIFF");
     expect(webpBytes.subarray(8, 12).toString("ascii")).toBe("WEBP");
+  });
+
+  it("writes canvas-2d PNG without requiring SVG", async () => {
+    const outDir = await mkdtemp(path.join(os.tmpdir(), "motif-cli-canvas-"));
+    tempDirs.push(outDir);
+
+    const result = await runRender(
+      {
+        json: true,
+        root: adaptersGenerativeRoot,
+        selector: "gradient-grid/primary",
+        formats: ["png"],
+        out: outDir,
+        optimize: false,
+      },
+      { emit: false },
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.designId).toBe("gradient-grid");
+    expect(result.variantId).toBe("primary");
+    expect(result.artifacts).toHaveLength(1);
+    const artifact = result.artifacts[0];
+    expect(artifact?.format).toBe("png");
+    expect(artifact?.width).toBe(256);
+    expect(artifact?.height).toBe(256);
+    if (!artifact) {
+      throw new Error("expected png artifact");
+    }
+    const pngBytes = await readFile(artifact.absolutePath);
+    expect(pngBytes[0]).toBe(0x89);
+    expect(pngBytes[1]).toBe(0x50);
   });
 });
 

@@ -53,7 +53,13 @@ export function isVariantMatrixDefinition(
     return false;
   }
 
-  for (const entry of Object.values(value.args)) {
+  const entries = Object.values(value.args);
+  // Empty args must not count as a matrix (vacuous "all arrays" would steal plain variants).
+  if (entries.length === 0) {
+    return false;
+  }
+
+  for (const entry of entries) {
     if (!Array.isArray(entry)) {
       return false;
     }

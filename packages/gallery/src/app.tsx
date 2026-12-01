@@ -242,6 +242,7 @@ export function App() {
       page = (
         <BoardsPage
           boards={data.boards}
+          designIds={data.designs.map((design) => design.id)}
           {...(data.designs[0]?.id !== undefined
             ? { defaultDesignId: data.designs[0].id }
             : {})}
@@ -304,7 +305,20 @@ export function App() {
       );
       break;
     case "board":
-      page = <BoardPage boardId={route.boardId} search={route.search} />;
+      page = (
+        <BoardPage
+          boardId={route.boardId}
+          search={route.search}
+          {...(data.designs[0]?.id !== undefined
+            ? { defaultDesignId: data.designs[0].id }
+            : {})}
+          {...(data.designs.length >= 2
+            ? {
+                compareDesignIds: [data.designs[0]!.id, data.designs[1]!.id],
+              }
+            : {})}
+        />
+      );
       break;
     case "unknown":
       page = <ErrorState message={`Unknown route: ${pathname}`} />;

@@ -480,12 +480,68 @@ code {
 
 .board-surface {
   overflow: auto;
+  max-height: calc(100vh - 220px);
+}
+
+.board-surface-actual {
+  background:
+    linear-gradient(45deg, #1a2332 25%, transparent 25%),
+    linear-gradient(-45deg, #1a2332 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1a2332 75%),
+    linear-gradient(-45deg, transparent 75%, #1a2332 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
 .board-image {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.board-image-actual {
+  width: auto;
+  max-width: none;
+  height: auto;
+}
+
+.board-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.board-open-raw {
+  color: var(--accent);
+  font-size: 0.875rem;
+}
+
+.compare-picker {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.compare-picker label {
+  display: grid;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.compare-picker select {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
 }
 
 .board-grid {

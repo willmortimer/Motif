@@ -1,0 +1,26 @@
+{
+  "name": "@motif/example-showcase",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "End-to-end Motif showcase: args, variants, matrix, boards, policies, exports, seed, raw SVG.",
+  "scripts": {
+    "motif": "motif",
+    "list": "motif list --json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "motif": "workspace:*"
+  },
+  "devDependencies": {
+    "@motif/project": "workspace:*",
+    "@motif/renderer": "workspace:*",
+    "@types/node": "^22.15.30",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

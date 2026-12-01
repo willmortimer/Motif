@@ -247,6 +247,7 @@ printf '%s\n' \
   'adapters-storybook      :4176  storybook-csf adapter' \
   'adapters-framework      :4182  react / vue / svelte / solid' \
   'generative-mark         :4183  scaffold mark lab pattern' \
+  'showcase                :4184  end-to-end Northmark fixture' \
   '' \
   'Open gallery:  mise run dev brand-identity' \
   'With browser:  mise run dev --open brand-identity' \
@@ -259,7 +260,7 @@ alias = ["view", "gallery"]
 usage = '''
 arg "[example]" {
   help "Example directory under examples/ (omit if using --root)"
-  choices "brand-identity" "adapters-vector" "adapters-generative" "adapters-storybook" "adapters-framework" "generative-mark"
+  choices "brand-identity" "adapters-vector" "adapters-generative" "adapters-storybook" "adapters-framework" "generative-mark" "showcase"
 }
 flag "--root <root>" help="Explicit project root (overrides example)"
 flag "--port <port>" help="Dev server port (default depends on example)"
@@ -307,6 +308,7 @@ if [ -z "$port" ]; then
     adapters-storybook) port=4176 ;;
     adapters-framework) port=4182 ;;
     generative-mark) port=4183 ;;
+    showcase) port=4184 ;;
     *) port=4173 ;;
   esac
 fi
@@ -440,6 +442,25 @@ run = '''
 set -euo pipefail
 root="examples/generative-mark"
 port=4183
+url="http://127.0.0.1:${port}"
+if [[ "${usage_open:-false}" == "true" ]]; then
+  ( sleep 1; open "$url" >/dev/null 2>&1 || true ) &
+fi
+echo "Gallery root: ${root}"
+echo "Opening:      ${url}"
+pnpm motif dev --root "$root" --host 127.0.0.1 --port "$port"
+'''
+
+[tasks."dev:showcase"]
+description = "Gallery: examples/showcase (:4184)"
+alias = "dev:kitchen"
+usage = 'flag "--open" help="Open gallery in the default browser"'
+raw = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+root="examples/showcase"
+port=4184
 url="http://127.0.0.1:${port}"
 if [[ "${usage_open:-false}" == "true" ]]; then
   ( sleep 1; open "$url" >/dev/null 2>&1 || true ) &

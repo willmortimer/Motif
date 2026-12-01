@@ -68,6 +68,8 @@ Install adapter packages when a design declares a non-core `adapter` field:
 | `@motif/adapter-svelte` | `svelte` |
 | `@motif/adapter-solid` | `solid` |
 
+End-to-end fixture covering args, variants, matrix, seed, raw SVG, boards, policies, exports, and graph: `examples/showcase/` (`mise run view showcase`).
+
 ## Workflow
 
 1. Discover existing designs and variants.

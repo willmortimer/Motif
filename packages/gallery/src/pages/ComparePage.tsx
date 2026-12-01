@@ -1,7 +1,9 @@
+import { useMemo, useState } from "preact/hooks";
+
 import { parseSelector, renderSvgUrl } from "../api.ts";
 import { EmptyState, ErrorState, Layout } from "../components/Layout.tsx";
 import { PreviewFrame } from "../components/PreviewControls.tsx";
-import { comparePath } from "../router.ts";
+import { comparePath, navigate } from "../router.ts";
 import type { DesignsResponse, PreviewOptions } from "../types.ts";
 
 interface ComparePageProps {
@@ -40,7 +42,23 @@ function resolveVariant(
   }
 }
 
+function variantOptions(data: DesignsResponse): string[] {
+  const selectors: string[] = [];
+  for (const design of data.designs) {
+    for (const variant of design.variants) {
+      selectors.push(`${design.id}/${variant.id}`);
+    }
+  }
+  return selectors;
+}
+
 export function ComparePage({ left, right, data, preview }: ComparePageProps) {
+  const options = useMemo(() => variantOptions(data), [data]);
+  const [draftLeft, setDraftLeft] = useState(left ?? options[0] ?? "");
+  const [draftRight, setDraftRight] = useState(
+    right ?? options[1] ?? options[0] ?? "",
+  );
+
   if (!left || !right) {
     return (
       <Layout
@@ -48,7 +66,54 @@ export function ComparePage({ left, right, data, preview }: ComparePageProps) {
         subtitle="Side-by-side variant review"
         breadcrumbs={[{ label: "Compare" }]}
       >
-        <EmptyState message="Add ?left=design/variant&right=design/variant to compare two renders." />
+        {options.length < 2 ? (
+          <EmptyState message="Need at least two variants in the project to compare." />
+        ) : (
+          <div class="compare-picker">
+            <p class="compare-meta">
+              Pick two selectors, or open a detail page and use Compare from the
+              gallery bridge.
+            </p>
+            <label>
+              Left
+              <select
+                value={draftLeft}
+                onChange={(event) =>
+                  setDraftLeft((event.currentTarget as HTMLSelectElement).value)
+                }
+              >
+                {options.map((selector) => (
+                  <option key={`l-${selector}`} value={selector}>
+                    {selector}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Right
+              <select
+                value={draftRight}
+                onChange={(event) =>
+                  setDraftRight((event.currentTarget as HTMLSelectElement).value)
+                }
+              >
+                {options.map((selector) => (
+                  <option key={`r-${selector}`} value={selector}>
+                    {selector}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              class="segment active"
+              disabled={draftLeft.length === 0 || draftRight.length === 0}
+              onClick={() => navigate(comparePath(draftLeft, draftRight))}
+            >
+              Compare
+            </button>
+          </div>
+        )}
       </Layout>
     );
   }
