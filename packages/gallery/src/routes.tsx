@@ -559,6 +559,7 @@ function DesignDetailRoute() {
         <DesignDetailPage
           design={design}
           variantId={variantId}
+          projectRoot={data.projectRoot}
           preview={preview}
           onPreviewChange={setPreview}
         />

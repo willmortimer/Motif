@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from motif_server.api.evaluations import (
@@ -24,7 +24,9 @@ from motif_server.api.studies import (
     study_receipt_not_found_handler,
 )
 from motif_server.contracts.models import OperationRequest
-from motif_server.persistence.errors import PersistenceError
+from motif_server.persistence.artifacts import read_object_bytes
+from motif_server.persistence.errors import HashMismatchError, PersistenceError
+from motif_server.persistence.jsonutil import is_sha256_hex
 from motif_server.persistence.evaluations import EvaluationNotFoundError
 from motif_server.persistence.jobs import (
     JobNotFoundError,
@@ -43,6 +45,15 @@ _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 class MigrateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     projectRoot: str | None = None
+
+
+def _artifact_media_type(data: bytes) -> str:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    stripped = data.lstrip()
+    if stripped.startswith(b"<svg") or stripped.startswith(b"<?xml"):
+        return "image/svg+xml"
+    return "application/octet-stream"
 
 
 def create_app(
@@ -84,6 +95,30 @@ def create_app(
     @app.get("/api/v1/health")
     def health() -> dict[str, Any]:
         return {"ok": True, "host": LOOPBACK_HOST}
+
+    @app.get("/api/v1/artifacts/{sha256}", response_model=None)
+    def artifact(sha256: str) -> Response | JSONResponse:
+        if not is_sha256_hex(sha256):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "sha256 must be 64 lowercase hex characters",
+                    "code": "invalid_request",
+                },
+            )
+        try:
+            data = read_object_bytes(root, sha256)
+        except HashMismatchError as exc:
+            return JSONResponse(
+                status_code=400,
+                content={"error": exc.message, "code": exc.code},
+            )
+        if data is None:
+            return JSONResponse(
+                status_code=404,
+                content={"error": "artifact was not found", "code": "not_found"},
+            )
+        return Response(content=data, media_type=_artifact_media_type(data))
 
     @app.post("/api/v1/operations", status_code=202)
     def create_operation(body: OperationRequest) -> dict[str, Any]:

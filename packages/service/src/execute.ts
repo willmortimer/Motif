@@ -1,6 +1,6 @@
 import { OperationRequestSchema } from "@motif/contracts";
 import { hashContent } from "@motif/core";
-import { loadProject, resolveSelector } from "@motif/project";
+import { loadProject, resolveSelector, type LoadedVariant } from "@motif/project";
 import {
   encodePngToFormat,
   optimizeSvg,
@@ -8,6 +8,11 @@ import {
   renderDesign,
   type RenderDesignResult,
 } from "@motif/renderer";
+
+import {
+  resolveSourceDigest,
+  revisionHashForRender,
+} from "./revision-digest.ts";
 
 const RASTER_FORMATS = new Set(["png", "webp", "jpeg", "avif"]);
 const ALL_FORMATS = new Set(["svg", "png", "webp", "jpeg", "avif"]);
@@ -50,6 +55,12 @@ export type WorkerFailure = {
 
 export type WorkerResult = WorkerSuccess | WorkerFailure;
 
+export {
+  buildRevisionHashInput,
+  dependencyDigestForResolvedArgs,
+  revisionHashForRender,
+} from "./revision-digest.ts";
+
 export async function executeOperation(input: unknown): Promise<WorkerResult> {
   if (!isRecord(input) || typeof input.operation !== "string") {
     return fail("invalid_request", "operation must be a JSON object");
@@ -85,9 +96,12 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
     }
     const formats = readFormats(request.parameters, request.profile.format);
     const optimize = request.parameters.optimize === true;
+    const parameterResolvedArgs = readPlainObject(request.parameters, "resolvedArgs");
+    const variantArgs = variantArgsForRender(match.variant, parameterResolvedArgs);
+    const resolvedArgsRecord = recordFromVariantArgs(variantArgs);
     const rendered = renderDesign({
       design: match.design.definition,
-      ...(match.variant.args !== undefined ? { variantArgs: match.variant.args } : {}),
+      ...(variantArgs !== undefined ? { variantArgs } : {}),
       request: {
         designId: match.designId,
         variantId: match.variantId,
@@ -104,12 +118,29 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
       rendered,
       pixelRatio: match.design.definition.canvas.pixelRatio ?? 1,
     });
+    const diagnostics = [...outputs.diagnostics];
+    if (parameterResolvedArgs !== undefined) {
+      const sourceDigest = await resolveSourceDigest(
+        project,
+        match.design,
+        rendered.svg,
+      );
+      const digest = revisionHashForRender({
+        projectId: request.projectId,
+        designId: match.designId,
+        variantId: match.variantId,
+        sourceDigest,
+        resolvedArgs: resolvedArgsRecord,
+        renderProfileId: request.profile.id,
+      });
+      diagnostics.push(`revisionHash ${digest}`);
+    }
     return {
       ok: true,
       operation: "design.render",
       implementation: "node:@motif/renderer",
       timingsMs: { render: Date.now() - started },
-      diagnostics: outputs.diagnostics,
+      diagnostics,
       outputs: outputs.staged,
     };
   } catch (error) {
@@ -268,6 +299,36 @@ function readFormats(
     }
   }
   return requested;
+}
+
+function variantArgsForRender(
+  variant: LoadedVariant,
+  parameterResolvedArgs: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (parameterResolvedArgs !== undefined) {
+    return parameterResolvedArgs;
+  }
+  return variant.args;
+}
+
+function recordFromVariantArgs(
+  variantArgs: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (variantArgs === undefined) {
+    return {};
+  }
+  return variantArgs;
+}
+
+function readPlainObject(
+  parameters: Record<string, unknown>,
+  key: string,
+): Record<string, unknown> | undefined {
+  const value = parameters[key];
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  return value;
 }
 
 function readString(

@@ -1,11 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Tabs } from "@motif/ui";
 
-import {
-  buildSelector,
-  RENDER_SUPPORTS_ARG_QUERY,
-  renderSvgUrl,
-} from "../api.ts";
+import { buildSelector, renderSvgUrl } from "../api.ts";
 import { ArtboardViewport, defaultViewBox } from "../artboard/index.ts";
 import type { ArtboardOverlayAnchor } from "../artboard/ArtboardViewport.tsx";
 import type { WorldRect } from "../artboard/types.ts";
@@ -20,12 +16,23 @@ import { EvaluatePanel } from "../design-workspace/EvaluatePanel.tsx";
 import { InspectPanel } from "../design-workspace/InspectPanel.tsx";
 import { exposedArgs, resolvedArgs } from "../design-workspace/args.ts";
 import { designPath, renderPath } from "../router.ts";
+import {
+  buildDesignRenderRequest,
+  fetchArtifactObjectUrl,
+  fetchServiceHealth,
+  PARAM_RENDER_DEBOUNCE_MS,
+  pickSvgArtifactSha256,
+  submitDesignRender,
+  type ServiceHealth,
+  waitForJob,
+} from "../service-render.ts";
 import { useGalleryViewport, type DesignWorkspaceTab } from "../store.ts";
 import type { GalleryDesign, PreviewOptions } from "../types.ts";
 
 interface DesignDetailPageProps {
   design: GalleryDesign;
   variantId: string;
+  projectRoot: string;
   preview: PreviewOptions;
   onPreviewChange: (next: PreviewOptions) => void;
 }
@@ -41,6 +48,7 @@ const WORKSPACE_TABS: ReadonlyArray<{ id: DesignWorkspaceTab; label: string }> =
 export function DesignDetailPage({
   design,
   variantId,
+  projectRoot,
   preview,
   onPreviewChange,
 }: DesignDetailPageProps) {
@@ -55,8 +63,9 @@ export function DesignDetailPage({
   const selectedNodeId = useGalleryViewport(
     (state) => state.selectedConstructionNodeId,
   );
+  const selector = buildSelector(design.id, variantId);
   const argOverrides = useGalleryViewport((state) =>
-    state.argOverridesBySelector[buildSelector(design.id, variantId)],
+    state.argOverridesBySelector[selector],
   );
 
   const renderArgs = useMemo(() => {
@@ -64,14 +73,139 @@ export function DesignDetailPage({
     return resolvedArgs(base, argOverrides);
   }, [design, variant, argOverrides]);
 
-  const renderSrc = useMemo(
-    () =>
-      renderSvgUrl(
-        design.id,
-        variantId,
-        RENDER_SUPPORTS_ARG_QUERY ? renderArgs : undefined,
-      ),
-    [design.id, variantId, renderArgs],
+  const staticRenderSrc = useMemo(
+    () => renderSvgUrl(design.id, variantId),
+    [design.id, variantId],
+  );
+
+  const [artworkSrc, setArtworkSrc] = useState(staticRenderSrc);
+  const [serviceHealth, setServiceHealth] = useState<ServiceHealth>("unknown");
+  const [paramRenderPending, setParamRenderPending] = useState(false);
+  const renderGenerationRef = useRef(0);
+  const objectUrlRef = useRef<string | undefined>(undefined);
+
+  const hasParamOverrides = Boolean(
+    argOverrides && Object.keys(argOverrides).length > 0,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchServiceHealth().then((health) => {
+      if (!cancelled) {
+        setServiceHealth(health);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hasParamOverrides) {
+      return;
+    }
+    let cancelled = false;
+    void fetchServiceHealth().then((health) => {
+      if (!cancelled) {
+        setServiceHealth(health);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasParamOverrides]);
+
+  useEffect(() => {
+    setArtworkSrc(staticRenderSrc);
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = undefined;
+    }
+  }, [staticRenderSrc]);
+
+  useEffect(() => {
+    if (!hasParamOverrides) {
+      setParamRenderPending(false);
+      return;
+    }
+
+    if (serviceHealth !== "ok") {
+      return;
+    }
+
+    const generation = ++renderGenerationRef.current;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void (async () => {
+        setParamRenderPending(true);
+        try {
+          const jobId = await submitDesignRender(
+            buildDesignRenderRequest({
+              projectRoot,
+              design,
+              variantId,
+              resolvedArgs: renderArgs,
+            }),
+          );
+          const job = await waitForJob(jobId, controller.signal);
+          if (generation !== renderGenerationRef.current) {
+            return;
+          }
+          if (job.state !== "succeeded") {
+            return;
+          }
+          const digest = pickSvgArtifactSha256(job);
+          if (!digest) {
+            return;
+          }
+          const objectUrl = await fetchArtifactObjectUrl(digest, controller.signal);
+          if (generation !== renderGenerationRef.current) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+          if (objectUrlRef.current) {
+            URL.revokeObjectURL(objectUrlRef.current);
+          }
+          objectUrlRef.current = objectUrl;
+          setArtworkSrc(objectUrl);
+        } catch (error) {
+          if (
+            error instanceof DOMException &&
+            error.name === "AbortError"
+          ) {
+            return;
+          }
+          if (generation !== renderGenerationRef.current) {
+            return;
+          }
+        } finally {
+          if (generation === renderGenerationRef.current) {
+            setParamRenderPending(false);
+          }
+        }
+      })();
+    }, PARAM_RENDER_DEBOUNCE_MS);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    design,
+    hasParamOverrides,
+    projectRoot,
+    renderArgs,
+    serviceHealth,
+    variantId,
+  ]);
+
+  useEffect(
+    () => () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+    },
+    [],
   );
 
   const selectedNode = useMemo(() => {
@@ -116,6 +250,9 @@ export function DesignDetailPage({
     return anchors;
   }, [selectedNode, viewBox]);
 
+  const showServiceUnavailable =
+    hasParamOverrides && serviceHealth === "unavailable";
+
   return (
     <Layout
       title={title}
@@ -153,16 +290,32 @@ export function DesignDetailPage({
       }
     >
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <ArtboardViewport
-          src={renderSrc}
-          alt={`${design.id}/${variantId}`}
-          pixelWidth={design.canvas.width}
-          pixelHeight={design.canvas.height}
-          viewBox={viewBox}
-          options={preview}
-          {...(selectionBounds !== undefined ? { selectionBounds } : {})}
-          overlays={overlays}
-        />
+        <div className="flex min-w-0 flex-col gap-3">
+          {showServiceUnavailable ? (
+            <p
+              className="m-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[0.9rem] text-amber-100"
+              role="status"
+            >
+              Service unavailable — parameter previews need the Motif service on
+              127.0.0.1:4781.
+            </p>
+          ) : null}
+          {paramRenderPending ? (
+            <p className="m-0 text-[0.85rem] text-paper-muted" role="status">
+              Rendering parameter preview…
+            </p>
+          ) : null}
+          <ArtboardViewport
+            src={artworkSrc}
+            alt={`${design.id}/${variantId}`}
+            pixelWidth={design.canvas.width}
+            pixelHeight={design.canvas.height}
+            viewBox={viewBox}
+            options={preview}
+            {...(selectionBounds !== undefined ? { selectionBounds } : {})}
+            overlays={overlays}
+          />
+        </div>
         <aside className="rounded-[14px] border border-line bg-surface p-4">
           <Tabs.Root
             value={workspaceTab}

@@ -7,6 +7,7 @@ import type { Plugin, PluginOption } from "vite";
 
 import { loadMotifProject } from "./api.ts";
 import { createMotifApiMiddleware } from "./middleware.ts";
+import { createMotifServiceProxy } from "./proxy-v1.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -45,6 +46,7 @@ export function motifPlugin(options: MotifPluginOptions = {}): Plugin {
     name: "motif",
     configureServer(server) {
       devServer = server;
+      devServer.middlewares.use(createMotifServiceProxy());
       devServer.middlewares.use(
         createMotifApiMiddleware({
           getProject,

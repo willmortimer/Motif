@@ -9,26 +9,10 @@ export async function fetchDesigns(): Promise<DesignsResponse> {
   return response.json() as Promise<DesignsResponse>;
 }
 
-/** Set true when the render middleware accepts arg query parameters. */
-export const RENDER_SUPPORTS_ARG_QUERY = false;
-
-export function renderSvgUrl(
-  designId: string,
-  variantId: string,
-  args?: Readonly<Record<string, string | number>>,
-): string {
+export function renderSvgUrl(designId: string, variantId: string): string {
   const encodedDesign = encodeURIComponent(designId);
   const encodedVariant = encodeURIComponent(variantId);
-  const base = `/api/render/${encodedDesign}/${encodedVariant}.svg`;
-  if (!RENDER_SUPPORTS_ARG_QUERY || args === undefined) {
-    return base;
-  }
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(args)) {
-    params.set(key, String(value));
-  }
-  const search = params.toString();
-  return search.length > 0 ? `${base}?${search}` : base;
+  return `/api/render/${encodedDesign}/${encodedVariant}.svg`;
 }
 
 export function boardSvgUrl(

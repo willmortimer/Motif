@@ -62,6 +62,17 @@ def test_health_and_openapi(tmp_path: Path) -> None:
         assert "/api/v1/jobs/{job_id}/events" in paths
         assert "/api/v1/jobs/{job_id}/cancel" in paths
         assert "/api/v1/projects/migrate" in paths
+        assert "/api/v1/artifacts/{sha256}" in paths
+
+
+def test_artifact_route_rejects_non_hex_sha256(tmp_path: Path) -> None:
+    app = create_app(project_root=tmp_path, workers=0)
+    with TestClient(app) as client:
+        response = client.get("/api/v1/artifacts/not-a-valid-sha256-digest")
+        assert response.status_code == 400
+        body = response.json()
+        assert body["code"] == "invalid_request"
+        assert "hex" in body["error"].lower()
 
 
 def test_evaluation_round_trip(tmp_path: Path) -> None:
