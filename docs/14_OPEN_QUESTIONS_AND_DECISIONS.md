@@ -1,5 +1,13 @@
 # Open Questions and Decisions
 
+## v0.3B decisions
+
+**Supported.** Production raster is native `motif-svg` (resvg 0.50). The Node resvg binding is opt-in. Study promote does not write a design module. Adopt requires an explicit `.design.ts` destination. Identity mark and wordmark roles are `primary`, `secondary`, `mono`, and `small`. Measurements name certainty, and a fixed sample count is never `exact`. MCP creative tools call the service.
+
+**Experimental.** `render_board` and `export_recipe` stay `not_implemented` until those operations exist on the service. The gallery may render a revision only when the service is up; otherwise it keeps the last artwork and says the service is unavailable.
+
+**Absent.** Do not add Skia, Kurbo, differentiable rendering, a pen tool, or MCP SDK v2 to close v0.3B. Do not download a logo for qualification. A real generated PNG has to be supplied at `fixtures/reconstruction/real/`.
+
 ## Naming
 
 **Decision:** Use **Motif** as the product, package, and CLI name.

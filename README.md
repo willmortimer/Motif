@@ -2,6 +2,16 @@
 
 Repository-local, agent-native visual design harness for brand identity and code-authored graphics — Storybook-shaped comparison, inspection, and export, built for coding agents first and humans second.
 
+## v0.3B capability status
+
+v0.3B is an integration milestone. It is not complete until a supplied real logo has been reconstructed. Do not treat the package list as that milestone.
+
+**Supported.** Revision-addressed `design.render` through the Motif service. Production PNG, icon sizes, and ink bounds go through native `motif-svg` (resvg 0.50). Lightweight `motif render` still runs without Python and names the backend it used. Measurements carry method, unit, tolerance, and certainty. Reconstruction can segment holes, trace faithfully with VTracer, fit a composition, and adopt a design module only when given an explicit destination. The gallery edits parameters, keeps Construct and Inspect on the rendered revision, imports local references, compares variants, and lists evaluation records. Identity roles are `primary`, `secondary`, `mono`, `small`, and wordmark. MCP tools call the service on SDK `^1.12.1`.
+
+**Experimental.** `render_board` and `export_recipe` MCP tools return `not_implemented`. Gallery compare preferences and reference studies are session state. Perceptual checks compare exact numbers. A non-radial bars fixture is qualified; a real generated logo is not.
+
+**Absent.** Skia as the default path engine, Kurbo, differentiable rendering, a pen tool, new adapters, MCP SDK v2, and any call from Motif to a model provider. `motif reconstruct`, `motif evaluate`, and `motif adopt` are not separate CLI verbs; those operations are service and MCP tools. `get_design_schema` is not an MCP tool.
+
 ## Docs
 
 Start at **[docs/INDEX.md](docs/INDEX.md)**.

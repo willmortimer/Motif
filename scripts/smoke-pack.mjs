@@ -24,14 +24,22 @@ const PACK_FILTERS = [
   { filter: "@motif/cli", tarballBase: "motif-cli" },
   { filter: "@motif/cache", tarballBase: "motif-cache" },
   { filter: "@motif/core", tarballBase: "motif-core" },
+  { filter: "@motif/contracts", tarballBase: "motif-contracts" },
+  { filter: "@motif/identity", tarballBase: "motif-identity" },
+  { filter: "@motif/geometry", tarballBase: "motif-geometry" },
+  { filter: "@motif/svg-document", tarballBase: "motif-svg-document" },
+  { filter: "@motif/inspector", tarballBase: "motif-inspector" },
   { filter: "@motif/project", tarballBase: "motif-project" },
   { filter: "@motif/renderer", tarballBase: "motif-renderer" },
+  { filter: "@motif/adapter-canvas", tarballBase: "motif-adapter-canvas" },
+  { filter: "@motif/ui", tarballBase: "motif-ui" },
   { filter: "@motif/adapter-svg", tarballBase: "motif-adapter-svg" },
   { filter: "@motif/adapter-paper", tarballBase: "motif-adapter-paper" },
   { filter: "@motif/adapter-svgjs", tarballBase: "motif-adapter-svgjs" },
   { filter: "@motif/adapter-satori", tarballBase: "motif-adapter-satori" },
   { filter: "@motif/vite-plugin", tarballBase: "motif-vite-plugin" },
   { filter: "@motif/gallery", tarballBase: "motif-gallery" },
+  { filter: "@motif/mcp", tarballBase: "motif-mcp" },
 ];
 
 const PACK_DEST = join(tmpdir(), "motif-packs");
@@ -140,6 +148,12 @@ async function writeSmokeConsumer(tarballs) {
     type: "module",
     dependencies: {
       motif: motifEntry.fileSpec,
+      "@motif/mcp":
+        localTarballs.find((entry) => entry.tarballBase === "motif-mcp")
+          ?.fileSpec ??
+        (() => {
+          throw new Error("@motif/mcp tarball missing from pack output");
+        })(),
     },
   };
 
@@ -332,6 +346,21 @@ async function assertAdapterRenderWorks() {
   );
 }
 
+async function assertMcpPacked() {
+  const pkgPath = join(SMOKE_DIR, "node_modules", "@motif", "mcp", "package.json");
+  const pkg = JSON.parse(await readFile(pkgPath, "utf8"));
+  if (pkg.name !== "@motif/mcp") {
+    throw new Error(`expected packed @motif/mcp, got ${pkg.name}`);
+  }
+  const sdkSpec = pkg.dependencies?.["@modelcontextprotocol/sdk"];
+  if (typeof sdkSpec !== "string" || !sdkSpec.includes("1.")) {
+    throw new Error(
+      `@motif/mcp must stay on MCP SDK 1.x, got ${String(sdkSpec)}`,
+    );
+  }
+  log("smoke ok: @motif/mcp packed and installed");
+}
+
 async function main() {
   log(`pack destination: ${PACK_DEST}`);
   log(`smoke consumer: ${SMOKE_DIR}`);
@@ -350,6 +379,7 @@ async function main() {
   await assertRenderWorks();
   await assertDiffWorks();
   await assertAdapterRenderWorks();
+  await assertMcpPacked();
 }
 
 main().catch((error) => {

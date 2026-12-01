@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "milestone": "v0.3B",
+  "head": "pending-q2-commit",
+  "done": false,
+  "reason": "A supplied real generated logo was not present at fixtures/reconstruction/real/. The other gates passed. v0.3B is not complete.",
+  "rows": [
+    {
+      "id": "javascript-suites",
+      "result": "pass",
+      "evidence": "mise run verify: pnpm test finished in 42.18s, exit 0"
+    },
+    {
+      "id": "python-tests",
+      "result": "pass",
+      "evidence": "uv run pytest: 98 passed"
+    },
+    {
+      "id": "rust-tests",
+      "result": "pass",
+      "evidence": "cargo test in native/motif-svg: 6 passed"
+    },
+    {
+      "id": "typecheck",
+      "result": "pass",
+      "evidence": "mise run verify: pnpm typecheck finished in 11.31s"
+    },
+    {
+      "id": "svg-conformance",
+      "result": "pass",
+      "evidence": "@motif/svg-document tests, included in the JavaScript suite"
+    },
+    {
+      "id": "legacy-cache-migration",
+      "result": "pass",
+      "evidence": "@motif/cache legacy index test, included in the JavaScript suite"
+    },
+    {
+      "id": "concurrent-publication",
+      "result": "pass",
+      "evidence": "python tests/test_persistence.py::test_concurrent_distinct_keys_both_commit, included in the 98 passed"
+    },
+    {
+      "id": "gallery-cli-mcp-parity",
+      "result": "pass",
+      "evidence": "gallery, @motif/cli (54), and @motif/mcp (7) tests passed in the JavaScript suite"
+    },
+    {
+      "id": "parameter-editing",
+      "result": "pass",
+      "evidence": "Design detail exposes variant parameters. Playwright edits ink and keeps it across Design and Inspect."
+    },
+    {
+      "id": "playwright",
+      "result": "pass",
+      "evidence": "e2e/gallery.qualification.spec.ts: 2 passed (parameter tabs and compare overlay preference)"
+    },
+    {
+      "id": "real-image-reconstruction",
+      "result": "fail",
+      "evidence": "fixtures/reconstruction/real has no supplied PNG. A generated logo was not downloaded. Synthetic bars reconstruction passed and is recorded in receipts/motif-v03b-q1.json."
+    },
+    {
+      "id": "identity-export",
+      "result": "pass",
+      "evidence": "Renderer favicon recipe tests and CLI favicon export test passed inside the JavaScript suite. Identity role tests passed."
+    },
+    {
+      "id": "mcp-pack-smoke",
+      "result": "pass",
+      "evidence": "pnpm smoke:pack installed packed @motif/mcp on SDK 1.x and printed smoke ok: @motif/mcp packed and installed"
+    },
+    {
+      "id": "clean-install",
+      "result": "pass",
+      "evidence": "git worktree at detached 180bc23 plus pnpm install --frozen-lockfile --ignore-scripts linked 434 packages. Native build scripts were not re-run in that worktree."
+    },
+    {
+      "id": "architecture-docs",
+      "result": "pass",
+      "evidence": "README, docs/03_ARCHITECTURE.md, docs/04_STACK_AND_DEPENDENCIES.md, docs/13_ROADMAP.md, docs/14_OPEN_QUESTIONS_AND_DECISIONS.md, and docs/AGENTS.md name supported, experimental, and absent capabilities separately."
+    },
+    {
+      "id": "final-receipt",
+      "result": "pass",
+      "evidence": "This file. done is false because the real-image row failed."
+    }
+  ]
+}

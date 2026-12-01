@@ -376,7 +376,13 @@ Advanced vector authoring and inspection.
 
 ### v0.3
 
-Generative, Canvas, and WebGL systems.
+Generative, Canvas, and WebGL systems were the original framing. v0.3B instead integrates revision identity, native raster, reconstruction, and the gallery loop.
+
+**Supported in v0.3B.** Revision-addressed rendering, native resvg raster, analytic measurements, topology-aware segmentation, composition fitting, non-destructive studies with explicit adopt, gallery parameter and compare review, identity roles, and service-backed MCP tools.
+
+**Experimental.** Board and identity-export MCP tools, session-only compare preferences, and reconstruction beyond the synthetic fixtures.
+
+**Absent, so v0.3B is not done.** A supplied real generated logo in `fixtures/reconstruction/real/` has not been reconstructed. Also absent: Skia as the default engine, Kurbo, differentiable rendering, a pen tool, new adapters, and MCP SDK v2.
 
 ### v0.4
 

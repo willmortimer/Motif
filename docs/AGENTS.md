@@ -6,6 +6,14 @@ This file is a template for the `AGENTS.md` that `motif init` should generate in
 
 Use Motif to author, render, compare, inspect, validate, and export visual artifacts in this repository.
 
+## Capability boundary
+
+**Supported.** `motif list`, `motif render`, `motif inspect`, `motif validate`, `motif board`, `motif export`, `motif diff`, and `motif job list`. `motif render` without `--service` stays local and names its raster backend. With the service running, MCP tools `list_designs`, `render_design`, `inspect_artifact`, `compare_artifacts`, `validate_artifact`, `reconstruct`, `evaluate`, `adopt`, `jobs`, and `observe` call that service.
+
+**Experimental.** MCP `render_board` and `export_recipe` return `not_implemented`. Reconstruction studies write a design module only through adopt.
+
+**Absent.** Do not ask Motif to call a model provider, add a pen tool, or switch the MCP SDK to v2. `get_design_schema` is not a tool. `motif reconstruct`, `motif evaluate`, and `motif adopt` are not CLI verbs.
+
 The primary source files are ordinary project files. Generated outputs live under `.motif/` unless an export recipe explicitly writes to an application asset directory.
 
 ## Common commands

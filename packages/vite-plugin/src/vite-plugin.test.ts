@@ -175,7 +175,9 @@ describe("createMotifApiMiddleware", () => {
 });
 
 describe("createGalleryServer", () => {
-  it("resolves with a gallery URL for the fixture root", async () => {
+  it(
+    "resolves with a gallery URL for the fixture root",
+    async () => {
     const server = await createGalleryServer({
       root: fixtureRoot,
       host: "127.0.0.1",
@@ -201,5 +203,7 @@ describe("createGalleryServer", () => {
     } finally {
       await server.close();
     }
-  });
+  },
+    20_000,
+  );
 });

@@ -1,5 +1,15 @@
 # Architecture
 
+## Current implementation (v0.3B)
+
+The gallery is a React app. Creative agent tools live in `@motif/mcp` and call the HTTP service. They do not import CLI command modules. Production raster uses `native/motif-svg`. `@resvg/resvg-js` remains only for an explicit `renderer: "resvg-js"` profile.
+
+**Supported.** `ResolvedDesignRevision` and `DesignRenderOutput`. A parameter change changes `revisionHash`. Node render bytes are hashed and published before a job can succeed. Cancellation does not leave a successful receipt, and a second service does not steal a job whose owner pid is alive. Inspection uses `@motif/svg-document` and `@motif/geometry`. Studies separate generate, evaluate, select, adopt, and promote.
+
+**Experimental.** Board render and identity export are not service operations yet, so the matching MCP tools report `not_implemented`. Reconstruction fitting is qualified on synthetic fixtures, including a two-bar mark, and is not yet qualified on a supplied real logo.
+
+**Absent.** Replacing Paper.js, adding Skia, Kurbo, or differentiable rendering, and calling a model provider from Motif.
+
 ## System overview
 
 Motif is organized around four independent concerns:
@@ -629,7 +639,7 @@ Binary objects remain content addressed.
 
 ## Service layering
 
-The CLI, gallery, and future MCP server should use the same internal service layer.
+The CLI, gallery, and MCP server use the same Motif service for creative operations. Lightweight `motif render` stays in process and records the backend that ran.
 
 ```text
 CLI

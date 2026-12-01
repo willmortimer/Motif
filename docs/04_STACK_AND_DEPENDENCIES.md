@@ -70,11 +70,23 @@ Vite is the correct foundation because Motif needs:
 
 Motif should use Vite as an embedded service rather than scaffold a normal application into every repository.
 
+## Current stack (v0.3B)
+
+**Supported.** TypeScript packages, pnpm in this repo, Vite, React 19 gallery, Python service (`uv`), and Rust `motif-svg` on resvg 0.50. MCP stays on `@modelcontextprotocol/sdk` `^1.12.1`.
+
+**Experimental.** VTracer faithful tracing and OpenCV fitting are part of the reconstruction service. They are covered by synthetic fixtures.
+
+**Absent.** Skia, Kurbo, a differentiable renderer, and MCP SDK v2.
+
 ## Gallery UI
+
+### React
+
+The built-in gallery is React 19. Earlier drafts specified Preact; the implemented gallery did not stay on that plan.
 
 ### Preact
 
-Preact should power the built-in gallery.
+Preact was the original gallery proposal.
 
 Reasons:
 
