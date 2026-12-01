@@ -654,15 +654,15 @@ importers:
 
   packages/cli:
     dependencies:
-      '@modelcontextprotocol/sdk':
-        specifier: ^1.12.1
-        version: 1.29.0(zod@4.6.7)
       '@motif/cache':
         specifier: workspace:*
         version: link:../cache
       '@motif/core':
         specifier: workspace:*
         version: link:../core
+      '@motif/mcp':
+        specifier: workspace:*
+        version: link:../mcp
       '@motif/project':
         specifier: workspace:*
         version: link:../project

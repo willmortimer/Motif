@@ -20,9 +20,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1",
     "@motif/cache": "workspace:*",
     "@motif/core": "workspace:*",
+    "@motif/mcp": "workspace:*",
     "@motif/project": "workspace:*",
     "@motif/renderer": "workspace:*",
     "@motif/vite-plugin": "workspace:*",

@@ -12,6 +12,8 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
+from motif_server.api.adopt import build_adopt_router, reconstruction_error_handler
+from motif_server.api.evaluate import build_evaluate_router, evaluation_error_handler
 from motif_server.api.evaluations import (
     build_evaluations_router,
     evaluation_not_found_handler,
@@ -24,6 +26,7 @@ from motif_server.api.studies import (
     study_receipt_not_found_handler,
 )
 from motif_server.contracts.models import OperationRequest
+from motif_server.evaluation.errors import EvaluationError
 from motif_server.persistence.artifacts import read_object_bytes
 from motif_server.persistence.errors import HashMismatchError, PersistenceError
 from motif_server.persistence.jsonutil import is_sha256_hex
@@ -38,6 +41,7 @@ from motif_server.persistence.jobs import (
 )
 from motif_server.persistence.layout import resolve_project_root
 from motif_server.persistence.legacy import migrate_legacy_cache
+from motif_server.reconstruction.errors import ReconstructionError
 
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 
@@ -86,6 +90,18 @@ def create_app(
         request: object, exc: StudyReceiptNotFoundError
     ) -> JSONResponse:
         return study_receipt_not_found_handler(request, exc)
+
+    @app.exception_handler(ReconstructionError)
+    async def _reconstruction(
+        request: object, exc: ReconstructionError
+    ) -> JSONResponse:
+        return reconstruction_error_handler(request, exc)
+
+    @app.exception_handler(EvaluationError)
+    async def _evaluation_error(
+        request: object, exc: EvaluationError
+    ) -> JSONResponse:
+        return evaluation_error_handler(request, exc)
 
     @app.exception_handler(PersistenceError)
     async def _persistence(_request: object, exc: PersistenceError) -> JSONResponse:
@@ -157,6 +173,8 @@ def create_app(
 
     app.include_router(build_evaluations_router())
     app.include_router(build_studies_router())
+    app.include_router(build_adopt_router())
+    app.include_router(build_evaluate_router())
 
     return app
 

@@ -1,4 +1,10 @@
-import { fetchServiceJson, toolPayload } from "./service.ts";
+import {
+  bytesToBase64,
+  fetchServiceBytes,
+  fetchServiceJson,
+  toolPayload,
+  toolPayloadWithImage,
+} from "./service.ts";
 
 export const OBSERVATION_KINDS = [
   "artwork",
@@ -13,45 +19,99 @@ export type ObservationKind = (typeof OBSERVATION_KINDS)[number];
 
 export interface ObserveArgs {
   kind: ObservationKind;
-  selector?: string;
-  jobId?: string;
+  /** Revision hash whose design.render receipt names the observation. */
+  revision: string;
 }
 
 export interface ObservationResult {
   kind: ObservationKind;
+  revision: string;
   artifactId: string | null;
   diagnostics?: string[];
 }
 
+/**
+ * Resolve an observation for one revision + kind, then return PNG bytes when
+ * the artifact is image/png. Does not scan unrelated job diagnostics or guess
+ * from selector markers.
+ */
 export async function observeDesign(args: ObserveArgs) {
-  const result = await fetchServiceJson("/api/v1/jobs");
-  if (!result.ok) {
+  const revision = args.revision.trim();
+  if (revision.length === 0) {
     return toolPayload(
       {
         ok: false,
-        code: result.code,
-        error: result.error,
+        code: "http_error",
+        error: "revision is required",
       },
       true,
     );
   }
 
-  const artifactId = findObservationArtifact(result.data, args);
-  const payload: ObservationResult =
-    artifactId === null
-      ? {
-          kind: args.kind,
-          artifactId: null,
-          diagnostics: ["observation_not_rendered"],
-        }
-      : { kind: args.kind, artifactId };
+  const jobsResult = await fetchServiceJson("/api/v1/jobs");
+  if (!jobsResult.ok) {
+    return toolPayload(
+      {
+        ok: false,
+        code: jobsResult.code,
+        error: jobsResult.error,
+      },
+      true,
+    );
+  }
 
-  return toolPayload(payload);
+  const artifactId = findRevisionObservationArtifact(jobsResult.data, revision, args.kind);
+  if (artifactId === null) {
+    const payload: ObservationResult = {
+      kind: args.kind,
+      revision,
+      artifactId: null,
+      diagnostics: ["observation_not_rendered"],
+    };
+    return toolPayload(payload);
+  }
+
+  const bytesResult = await fetchServiceBytes(
+    `/api/v1/artifacts/${encodeURIComponent(artifactId)}`,
+  );
+  if (!bytesResult.ok) {
+    return toolPayload(
+      {
+        ok: false,
+        code: bytesResult.code,
+        error: bytesResult.error,
+        kind: args.kind,
+        revision,
+        artifactId,
+      },
+      true,
+    );
+  }
+
+  const payload: ObservationResult = {
+    kind: args.kind,
+    revision,
+    artifactId,
+  };
+
+  if (isPngMediaType(bytesResult.mediaType) || isPngBytes(bytesResult.bytes)) {
+    return toolPayloadWithImage({ ...payload }, {
+      data: bytesToBase64(bytesResult.bytes),
+      mimeType: "image/png",
+    });
+  }
+
+  return toolPayload({
+    ...payload,
+    diagnostics: ["observation_not_png"],
+    mediaType: bytesResult.mediaType,
+  });
 }
 
-function findObservationArtifact(
+function findRevisionObservationArtifact(
   data: unknown,
-  args: ObserveArgs,
+  revision: string,
+  kind: ObservationKind,
 ): string | null {
   if (data === null || typeof data !== "object") {
     return null;
@@ -61,30 +121,26 @@ function findObservationArtifact(
     return null;
   }
 
+  const marker = `revisionHash ${revision}`;
   for (const job of jobs) {
     if (job === null || typeof job !== "object") {
       continue;
     }
     const row = job as {
-      id?: unknown;
+      operation?: unknown;
       state?: unknown;
       receipt?: unknown;
-      request?: unknown;
     };
-    if (args.jobId !== undefined && String(row.id) !== args.jobId) {
+    if (String(row.operation ?? "") !== "design.render") {
       continue;
     }
-    if (row.state !== undefined && String(row.state) !== "succeeded") {
+    if (String(row.state ?? "") !== "succeeded") {
       continue;
     }
-    if (
-      args.selector !== undefined &&
-      jobHasSelectorSignal(row) &&
-      !jobMatchesSelector(row, args.selector)
-    ) {
+    if (!receiptMatchesRevision(row.receipt, marker)) {
       continue;
     }
-    const fromReceipt = artifactIdFromReceipt(row.receipt, args.kind);
+    const fromReceipt = artifactIdFromReceipt(row.receipt, kind);
     if (fromReceipt !== null) {
       return fromReceipt;
     }
@@ -92,65 +148,17 @@ function findObservationArtifact(
   return null;
 }
 
-function jobHasSelectorSignal(job: {
-  request?: unknown;
-  receipt?: unknown;
-  diagnostics?: unknown;
-}): boolean {
-  if (job.request !== null && typeof job.request === "object") {
-    return true;
+function receiptMatchesRevision(receipt: unknown, marker: string): boolean {
+  if (receipt === null || typeof receipt !== "object") {
+    return false;
   }
-  const bags: unknown[] = [job.diagnostics];
-  if (job.receipt !== null && typeof job.receipt === "object") {
-    bags.push((job.receipt as { diagnostics?: unknown }).diagnostics);
+  const diagnostics = (receipt as { diagnostics?: unknown }).diagnostics;
+  if (!Array.isArray(diagnostics)) {
+    return false;
   }
-  for (const bag of bags) {
-    if (
-      Array.isArray(bag) &&
-      bag.some(
-        (item) => typeof item === "string" && item.includes("selector="),
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function jobMatchesSelector(
-  job: { request?: unknown; receipt?: unknown; diagnostics?: unknown },
-  selector: string,
-): boolean {
-  const request = job.request;
-  if (request !== null && typeof request === "object") {
-    const parameters = (request as { parameters?: unknown }).parameters;
-    if (parameters !== null && typeof parameters === "object") {
-      const value = (parameters as { selector?: unknown }).selector;
-      if (typeof value === "string" && value === selector) {
-        return true;
-      }
-    }
-    const inputs = (request as { inputs?: unknown }).inputs;
-    if (Array.isArray(inputs) && inputs.includes(selector)) {
-      return true;
-    }
-  }
-  const marker = `selector=${selector}`;
-  const bags: unknown[] = [job.diagnostics];
-  if (job.receipt !== null && typeof job.receipt === "object") {
-    bags.push((job.receipt as { diagnostics?: unknown }).diagnostics);
-  }
-  for (const bag of bags) {
-    if (
-      Array.isArray(bag) &&
-      bag.some(
-        (item) => typeof item === "string" && item.includes(marker),
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return diagnostics.some(
+    (item) => typeof item === "string" && item === marker,
+  );
 }
 
 function artifactIdFromReceipt(
@@ -164,28 +172,101 @@ function artifactIdFromReceipt(
   if (!Array.isArray(outputs)) {
     return null;
   }
+
+  if (kind === "artwork") {
+    return pickArtworkArtifact(outputs);
+  }
+  if (kind === "construction") {
+    return pickConstructionArtifact(outputs);
+  }
+
   for (const output of outputs) {
     if (output === null || typeof output !== "object") {
       continue;
     }
     const id = (output as { id?: unknown }).id;
     const sha = (output as { sha256?: unknown }).sha256;
-    if (typeof id !== "string") {
+    if (typeof id !== "string" || typeof sha !== "string") {
       continue;
     }
     if (id === kind || id.endsWith(`/${kind}`) || id.startsWith(`${kind}:`)) {
-      return typeof sha === "string" ? sha : id;
-    }
-  }
-  const diagnostics = (receipt as { diagnostics?: unknown }).diagnostics;
-  if (Array.isArray(diagnostics)) {
-    const prefix = `observation.${kind}=`;
-    for (const item of diagnostics) {
-      if (typeof item === "string" && item.startsWith(prefix)) {
-        const value = item.slice(prefix.length).trim();
-        return value.length > 0 ? value : null;
-      }
+      return sha;
     }
   }
   return null;
+}
+
+function pickArtworkArtifact(outputs: unknown[]): string | null {
+  let svgFallback: string | null = null;
+  for (const output of outputs) {
+    if (output === null || typeof output !== "object") {
+      continue;
+    }
+    const row = output as {
+      id?: unknown;
+      sha256?: unknown;
+      mediaType?: unknown;
+    };
+    if (typeof row.sha256 !== "string") {
+      continue;
+    }
+    const media =
+      typeof row.mediaType === "string" ? row.mediaType.toLowerCase() : "";
+    const id = typeof row.id === "string" ? row.id : "";
+    if (media === "image/png" || id.includes("png")) {
+      return row.sha256;
+    }
+    if (
+      svgFallback === null &&
+      (media.includes("svg") || id.includes("svg"))
+    ) {
+      svgFallback = row.sha256;
+    }
+  }
+  return svgFallback;
+}
+
+function pickConstructionArtifact(outputs: unknown[]): string | null {
+  for (const output of outputs) {
+    if (output === null || typeof output !== "object") {
+      continue;
+    }
+    const row = output as {
+      id?: unknown;
+      sha256?: unknown;
+      mediaType?: unknown;
+    };
+    if (typeof row.sha256 !== "string") {
+      continue;
+    }
+    const id = typeof row.id === "string" ? row.id : "";
+    const media =
+      typeof row.mediaType === "string" ? row.mediaType.toLowerCase() : "";
+    if (
+      id.startsWith("construction:") ||
+      id.includes("construction") ||
+      (media === "application/json" && id.includes("construction"))
+    ) {
+      return row.sha256;
+    }
+  }
+  return null;
+}
+
+function isPngMediaType(mediaType: string): boolean {
+  return mediaType.toLowerCase().startsWith("image/png");
+}
+
+function isPngBytes(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  );
 }

@@ -1,7 +1,7 @@
 {
   "name": "@motif/mcp",
   "version": "0.0.0",
-  "description": "Motif MCP server — project listing and Motif service observations for coding agents.",
+  "description": "Motif MCP server — creative operations against the Motif service for coding agents.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
