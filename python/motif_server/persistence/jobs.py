@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import uuid
 from typing import Any
@@ -166,7 +167,7 @@ def request_cancel(project_root: Any, job_id: str) -> dict[str, Any]:
 
 
 def claim_next_job(project_root: Any) -> dict[str, Any] | None:
-    """Move one queued, not-cancelled job to running. Returns None if none qualify."""
+    """Move one queued, not-cancelled job to running and record this process pid."""
     root = resolve_project_root(project_root)
     now = utc_now()
     conn = open_project(root)
@@ -189,10 +190,10 @@ def claim_next_job(project_root: Any) -> dict[str, Any] | None:
             updated = conn.execute(
                 """
                 UPDATE jobs
-                SET state = 'running', updated_at = ?
+                SET state = 'running', updated_at = ?, owner_pid = ?
                 WHERE id = ? AND state = 'queued' AND cancel_requested = 0
                 """,
-                (now, job_id),
+                (now, os.getpid(), job_id),
             )
             if updated.rowcount != 1:
                 conn.execute("ROLLBACK")
@@ -263,23 +264,36 @@ def finish_job(
     try:
         conn.execute("BEGIN IMMEDIATE")
         try:
-            updated = conn.execute(
-                """
-                UPDATE jobs
-                SET state = ?, updated_at = ?, diagnostics_json = ?, error_code = ?,
-                    error_text = ?, receipt_json = ?
-                WHERE id = ? AND state = 'running'
-                """,
-                (
-                    state,
-                    now,
-                    canonical_json(safe_diagnostics),
-                    error_code,
-                    safe_error,
-                    receipt_json,
-                    job_id,
-                ),
+            # A cancel flag wins over success. Failed and cancelled still finish.
+            assignment = (
+                state,
+                now,
+                canonical_json(safe_diagnostics),
+                error_code,
+                safe_error,
+                receipt_json,
+                job_id,
             )
+            if state == "succeeded":
+                updated = conn.execute(
+                    """
+                    UPDATE jobs
+                    SET state = ?, updated_at = ?, diagnostics_json = ?, error_code = ?,
+                        error_text = ?, receipt_json = ?
+                    WHERE id = ? AND state = 'running' AND cancel_requested = 0
+                    """,
+                    assignment,
+                )
+            else:
+                updated = conn.execute(
+                    """
+                    UPDATE jobs
+                    SET state = ?, updated_at = ?, diagnostics_json = ?, error_code = ?,
+                        error_text = ?, receipt_json = ?
+                    WHERE id = ? AND state = 'running'
+                    """,
+                    assignment,
+                )
             if updated.rowcount == 1:
                 message = safe_error or state
                 _insert_event(conn, job_id, state, message, now)
@@ -296,8 +310,15 @@ def finish_job(
     return get_job(root, job_id)
 
 
-def recover_interrupted_jobs(project_root: Any) -> None:
-    """Close jobs left running by a dead process. Queued jobs stay queued."""
+def recover_interrupted_jobs(project_root: Any, *, shutdown_pid: int | None = None) -> None:
+    """Fail or cancel running jobs whose owner process is gone.
+
+    A running row is left unchanged when ``owner_pid`` is still alive, so a
+    second service does not take jobs from the first. ``shutdown_pid`` is this
+    process releasing its own rows on the way out; those rows are closed even
+    though the pid is still alive. Queued jobs stay queued. A missing or dead
+    owner is failed, or cancelled when cancel was already requested.
+    """
     root = resolve_project_root(project_root)
     now = utc_now()
     message = "service stopped before the job finished"
@@ -306,9 +327,12 @@ def recover_interrupted_jobs(project_root: Any) -> None:
         conn.execute("BEGIN IMMEDIATE")
         try:
             rows = conn.execute(
-                "SELECT id, cancel_requested FROM jobs WHERE state = 'running'"
+                "SELECT id, cancel_requested, owner_pid FROM jobs WHERE state = 'running'"
             ).fetchall()
             for row in rows:
+                owner = _owner_pid(row["owner_pid"])
+                if owner is not None and _pid_alive(owner) and owner != shutdown_pid:
+                    continue
                 job_id = str(row["id"])
                 if int(row["cancel_requested"]) == 1:
                     conn.execute(
@@ -342,6 +366,28 @@ def recover_interrupted_jobs(project_root: Any) -> None:
         raise
     finally:
         conn.close()
+
+
+def _owner_pid(value: object) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def _pid_alive(pid: int) -> bool:
+    """True when ``pid`` is a live process. ``os.kill(pid, 0)`` does not signal it."""
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        # The process exists, but this user cannot signal it.
+        return True
+    except OSError:
+        return False
+    return True
 
 
 def _load_claimed(project_root: Any, job_id: str) -> dict[str, Any] | None:

@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, TypeVar
 
 from motif_server.persistence.artifacts import PublishedObject, publish_object, read_object_bytes
 from motif_server.persistence.connection import (
+    BUSY_TIMEOUT_MS,
     is_busy_error,
     open_project,
     rollback_quietly,
@@ -23,6 +27,9 @@ from motif_server.persistence.layout import (
     object_relative_path,
     resolve_project_root,
 )
+
+_FAST_BUSY_ATTEMPTS = 6
+_Result = TypeVar("_Result")
 
 _FORMAT_MEDIA_TYPES = {
     "svg": "image/svg+xml",
@@ -76,29 +83,78 @@ def put_cache_entry(
             f"payload sha256 {digest} does not match expected {expected_sha256}"
         )
 
+    return _retry_busy(
+        lambda: _put_cache_entry_once(
+            root,
+            cache_key,
+            data,
+            digest,
+            stored_media_type,
+            stored_meta,
+            stored_schema,
+        )
+    )
+
+
+def _put_cache_entry_once(
+    root: Path,
+    cache_key: str,
+    data: bytes,
+    digest: str,
+    media_type: str,
+    meta: dict[str, Any],
+    schema_version: int,
+) -> dict[str, Any]:
     existing = _peek_cache_row(root, cache_key)
     if existing is not None and str(existing["artifact_sha256"]) != digest:
         raise HashMismatchError("cache key already published with a different artifact hash")
 
+    # Hash, temp write, re-hash, fsync, then rename. A retry publishes again
+    # only after that order; an existing matching object is reused.
     published = publish_object(root, data, expected_sha256=digest)
     try:
         return _commit_cache_row(
             root,
             cache_key,
             published,
-            stored_media_type,
-            stored_meta,
-            stored_schema,
+            media_type,
+            meta,
+            schema_version,
         )
     except sqlite3.IntegrityError:
         return _reconcile_cache_conflict(
             root,
             cache_key,
             published,
-            stored_media_type,
-            stored_meta,
-            stored_schema,
+            media_type,
+            meta,
+            schema_version,
         )
+
+
+def _retry_busy(operation: Callable[[], _Result]) -> _Result:
+    """Retry a fast SQLITE_BUSY. A lock held for the busy timeout still raises.
+
+    ``test_busy_database_returns_busy_error`` holds an exclusive lock for the
+    whole call and expects one busy-timeout wait. Concurrent distinct keys
+    hit a short lock and both commits must succeed, so only the short errors
+    are retried. Publication order stays inside ``publish_object``.
+    """
+    threshold = (BUSY_TIMEOUT_MS / 1000) * 0.8
+    error: BusyDatabaseError | None = None
+    for attempt in range(_FAST_BUSY_ATTEMPTS):
+        started = time.monotonic()
+        try:
+            return operation()
+        except BusyDatabaseError as exc:
+            error = exc
+            elapsed = time.monotonic() - started
+            if elapsed >= threshold or attempt + 1 == _FAST_BUSY_ATTEMPTS:
+                raise
+            time.sleep(min(0.05 * (attempt + 1), 0.25))
+    if error is None:
+        raise BusyDatabaseError("database is busy")
+    raise error
 
 
 def get_cache_entry(project_root: Path | str, key: str) -> dict[str, Any] | None:

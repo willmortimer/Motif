@@ -14,9 +14,18 @@ from typing import Any
 import pytest
 
 from motif_server.contracts import canonical_json as contracts_canonical_json
+from motif_server.contracts.models import OperationRequest
 from motif_server.persistence.cache_store import get_cache_entry, put_cache_entry
 from motif_server.persistence.connection import connect
 from motif_server.persistence.errors import BusyDatabaseError, HashMismatchError
+from motif_server.persistence.jobs import (
+    claim_next_job,
+    finish_job,
+    get_job,
+    insert_job,
+    recover_interrupted_jobs,
+    request_cancel,
+)
 from motif_server.persistence.jsonutil import canonical_json, sha256_hex
 from motif_server.persistence.layout import database_path
 from motif_server.persistence.legacy import migrate_legacy_cache
@@ -61,10 +70,13 @@ def test_schema_pragmas_and_foreign_keys(tmp_path: Path) -> None:
         migrations = conn.execute(
             "SELECT version, name FROM schema_migrations ORDER BY version"
         ).fetchall()
-        assert len(migrations) == 3
+        assert len(migrations) == 4
         assert migrations[0]["name"] == "001_initial.sql"
         assert migrations[1]["name"] == "002_jobs.sql"
         assert migrations[2]["name"] == "003_evaluations.sql"
+        assert migrations[3]["name"] == "004_job_owner.sql"
+        columns = {str(row["name"]) for row in conn.execute("PRAGMA table_info(jobs)")}
+        assert "owner_pid" in columns
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("BEGIN IMMEDIATE")
             conn.execute(
@@ -86,7 +98,7 @@ def test_schema_pragmas_and_foreign_keys(tmp_path: Path) -> None:
     try:
         count = again.execute("SELECT COUNT(*) AS n FROM schema_migrations").fetchone()
         assert count is not None
-        assert int(count["n"]) == 3
+        assert int(count["n"]) == 4
     finally:
         again.close()
 
@@ -375,6 +387,95 @@ def test_legacy_path_escape_is_rejected(tmp_path: Path) -> None:
     assert not (cache_dir / "migration-receipt.json").exists()
 
 
+def test_recover_interrupted_jobs_keeps_live_owner(tmp_path: Path) -> None:
+    running_id = _running_job(tmp_path)
+    queued = insert_job(tmp_path, _operation_request("reference.trace"))
+    recover_interrupted_jobs(tmp_path)
+    running = get_job(tmp_path, running_id)
+    assert running is not None
+    assert running["state"] == "running"
+    queued_job = get_job(tmp_path, queued["id"])
+    assert queued_job is not None
+    assert queued_job["state"] == "queued"
+    conn = connect(database_path(tmp_path))
+    try:
+        row = conn.execute("SELECT owner_pid FROM jobs WHERE id = ?", (running_id,)).fetchone()
+    finally:
+        conn.close()
+    assert row is not None
+    assert int(row["owner_pid"]) == os.getpid()
+
+
+def test_recover_interrupted_jobs_keeps_live_owner_after_cancel_request(tmp_path: Path) -> None:
+    job_id = _running_job(tmp_path)
+    flagged = request_cancel(tmp_path, job_id)
+    assert flagged["state"] == "running"
+    recover_interrupted_jobs(tmp_path)
+    current = get_job(tmp_path, job_id)
+    assert current is not None
+    assert current["state"] == "running"
+
+
+def test_recover_interrupted_jobs_fails_dead_or_missing_owner(tmp_path: Path) -> None:
+    dead_job = _running_job(tmp_path)
+    missing_job = _running_job(tmp_path)
+    cancel_job = _running_job(tmp_path)
+    dead = _dead_pid()
+    conn = connect(database_path(tmp_path))
+    try:
+        conn.execute("UPDATE jobs SET owner_pid = ? WHERE id = ?", (dead, dead_job))
+        conn.execute("UPDATE jobs SET owner_pid = NULL WHERE id = ?", (missing_job,))
+        conn.execute(
+            "UPDATE jobs SET owner_pid = ?, cancel_requested = 1 WHERE id = ?",
+            (dead, cancel_job),
+        )
+    finally:
+        conn.close()
+    recover_interrupted_jobs(tmp_path)
+    dead_row = get_job(tmp_path, dead_job)
+    missing_row = get_job(tmp_path, missing_job)
+    cancel_row = get_job(tmp_path, cancel_job)
+    assert dead_row is not None and dead_row["state"] == "failed"
+    assert dead_row["errorCode"] == "interrupted"
+    assert missing_row is not None and missing_row["state"] == "failed"
+    assert missing_row["errorCode"] == "interrupted"
+    assert cancel_row is not None and cancel_row["state"] == "cancelled"
+
+
+def test_recover_interrupted_jobs_releases_shutdown_pid(tmp_path: Path) -> None:
+    job_id = _running_job(tmp_path)
+    recover_interrupted_jobs(tmp_path, shutdown_pid=os.getpid())
+    current = get_job(tmp_path, job_id)
+    assert current is not None
+    assert current["state"] == "failed"
+    assert current["errorCode"] == "interrupted"
+
+
+def test_finish_succeeded_does_not_override_cancel(tmp_path: Path) -> None:
+    job_id = _running_job(tmp_path)
+    request_cancel(tmp_path, job_id)
+    finished = finish_job(
+        tmp_path,
+        job_id,
+        state="succeeded",
+        diagnostics=[],
+        receipt={
+            "schemaVersion": 1,
+            "operation": "design.render",
+            "requestHash": "ab" * 32,
+            "cache": "miss",
+            "inputs": [],
+            "outputs": [],
+            "implementation": "test",
+            "timingsMs": {},
+            "diagnostics": [],
+        },
+    )
+    assert finished is not None
+    assert finished["state"] == "running"
+    assert finished["receipt"] is None
+
+
 def test_concurrent_distinct_keys_both_commit(tmp_path: Path) -> None:
     errors: list[BaseException] = []
     barrier = threading.Barrier(2)
@@ -496,6 +597,50 @@ def test_cli_migrate(tmp_path: Path) -> None:
     assert body["receipt"]["imported"] == 0
     assert (cache_dir / "migration-receipt.json").is_file()
     assert not (cache_dir / "index.json").exists()
+
+
+def _operation_request(operation: str = "design.render") -> OperationRequest:
+    return OperationRequest.model_validate(
+        {
+            "schemaVersion": 1,
+            "projectId": "proj",
+            "operation": operation,
+            "inputs": [],
+            "parameters": {"selector": "mark/primary"},
+            "profile": {
+                "schemaVersion": 1,
+                "id": "preview",
+                "width": 32,
+                "height": 32,
+                "format": "svg",
+                "background": None,
+                "renderer": "node",
+                "rendererVersion": "test",
+            },
+        }
+    )
+
+
+def _running_job(tmp_path: Path) -> str:
+    job = insert_job(tmp_path, _operation_request())
+    claimed = claim_next_job(tmp_path)
+    assert claimed is not None
+    assert claimed["id"] == job["id"]
+    return str(job["id"])
+
+
+def _dead_pid() -> int:
+    pid = 1_000_000
+    while pid < 1_002_000:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return pid
+        except OSError:
+            pid += 1
+            continue
+        pid += 1
+    raise AssertionError("could not find an unused pid")
 
 
 def _cli(command: str, payload: dict[str, Any]) -> subprocess.CompletedProcess[str]:

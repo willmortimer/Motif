@@ -1,18 +1,22 @@
-"""Bounded in-process job runner. Not Celery and not Redis."""
+"""Bounded in-process job runner. Not Celery and not Redis.
+
+design.render stays a Node subprocess. reference.segment, reference.trace, and
+study.generate run as ``python -m motif_server.persistence.child`` so cancel
+can terminate the work. Bytes are published only after that process exits 0
+and the sha256 values match. A killed or cancelled process is not succeeded.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import os
+import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
-
-from motif_server.contracts.canonical import canonical_json, sha256_hex
-from motif_server.contracts.models import OperationReceipt
 from motif_server.persistence.errors import PersistenceError
 from motif_server.persistence.jobs import (
     cancel_requested,
@@ -20,17 +24,33 @@ from motif_server.persistence.jobs import (
     finish_job,
     recover_interrupted_jobs,
 )
-from motif_server.reconstruction.errors import ReconstructionError
-from motif_server.reconstruction.study import run_study_generate
-from motif_server.references.errors import ReferenceError
-from motif_server.references.segment import run_reference_segment
-from motif_server.references.trace import run_reference_trace
+from motif_server.persistence.staged import publish_child_result, publish_node_render
 
 _DEFAULT_WORKERS = 2
 _MAX_WORKERS = 4
 _POLL_SECONDS = 0.05
 _CANCEL_POLL_SECONDS = 0.2
 _WORKER_TIMEOUT_SECONDS = 120.0
+_CHILD_FAILURE = {
+    "reference.segment": "segment_failed",
+    "reference.trace": "trace_failed",
+    "study.generate": "study_failed",
+}
+
+
+class _StartError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+@dataclass(frozen=True)
+class _ProcessResult:
+    returncode: int | None
+    stdout: bytes
+    stderr: bytes
+    killed: bool
+    timed_out: bool
 
 
 class JobRunner:
@@ -56,7 +76,13 @@ class JobRunner:
         if self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks.clear()
-        await asyncio.to_thread(recover_interrupted_jobs, self._project_root)
+        # This process is leaving. Release only its rows; another live service
+        # still owns the jobs whose pid is not ours.
+        await asyncio.to_thread(
+            recover_interrupted_jobs,
+            self._project_root,
+            shutdown_pid=os.getpid(),
+        )
 
     async def _loop(self) -> None:
         while not self._stop.is_set():
@@ -86,14 +112,9 @@ class JobRunner:
         if operation == "design.render":
             await self._run_node(job_id, job["request"])
             return
-        if operation == "reference.segment":
-            await self._run_reference_segment(job_id, job["request"])
-            return
-        if operation == "reference.trace":
-            await self._run_reference_trace(job_id, job["request"])
-            return
-        if operation == "study.generate":
-            await self._run_study_generate(job_id, job["request"])
+        failure_code = _CHILD_FAILURE.get(operation)
+        if failure_code is not None:
+            await self._run_child(job_id, job["request"], failure_code)
             return
         # identity export stays failed-closed.
         if await self._is_cancelled(job_id):
@@ -101,116 +122,38 @@ class JobRunner:
             return
         await self._fail(job_id, "not_implemented", f"{operation} is not implemented")
 
-    async def _run_reference_segment(self, job_id: str, request: dict[str, Any]) -> None:
+    async def _run_child(self, job_id: str, request: dict[str, Any], failure_code: str) -> None:
         if await self._is_cancelled(job_id):
             await self._cancel(job_id)
             return
-        try:
-            result = await asyncio.to_thread(
-                run_reference_segment,
-                self._project_root,
-                request,
-            )
-        except ReferenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
-            return
-        except PersistenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
-            return
-        except Exception as exc:
-            await self._fail(job_id, "segment_failed", str(exc))
-            return
-        if await self._is_cancelled(job_id):
-            await self._cancel(job_id)
-            return
-        digest = sha256_hex(canonical_json(request))
-        receipt = result.receipt.model_copy(update={"requestHash": digest})
-        try:
-            await asyncio.to_thread(
-                finish_job,
-                self._project_root,
+        argv = _python_child_argv()
+        if argv is None:
+            await self._fail(
                 job_id,
-                state="succeeded",
-                diagnostics=list(receipt.diagnostics),
-                receipt=receipt,
+                "invalid_request",
+                "MOTIF_JOB_CHILD must be a local path",
             )
-        except PersistenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
-
-    async def _run_reference_trace(self, job_id: str, request: dict[str, Any]) -> None:
-        if await self._is_cancelled(job_id):
-            await self._cancel(job_id)
             return
         try:
-            result = await asyncio.to_thread(
-                run_reference_trace,
-                self._project_root,
-                request,
-            )
-        except ReferenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
-            return
-        except PersistenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
-            return
-        except Exception as exc:
-            await self._fail(job_id, "trace_failed", str(exc))
-            return
-        if await self._is_cancelled(job_id):
-            await self._cancel(job_id)
-            return
-        digest = sha256_hex(canonical_json(request))
-        receipt = result.receipt.model_copy(update={"requestHash": digest})
-        try:
-            await asyncio.to_thread(
-                finish_job,
-                self._project_root,
+            outcome = await self._supervise(
                 job_id,
-                state="succeeded",
-                diagnostics=list(receipt.diagnostics),
-                receipt=receipt,
+                argv,
+                json.dumps(
+                    {"projectRoot": str(self._project_root), "request": request}
+                ).encode("utf-8"),
+                cwd=None,
+                env=_child_env(),
             )
-        except PersistenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
-
-    async def _run_study_generate(self, job_id: str, request: dict[str, Any]) -> None:
-        if await self._is_cancelled(job_id):
-            await self._cancel(job_id)
+        except _StartError as exc:
+            await self._fail(job_id, "worker_start", f"job child failed to start: {exc.message}")
             return
-        try:
-            result = await asyncio.to_thread(
-                run_study_generate,
-                self._project_root,
-                request,
-            )
-        except ReconstructionError as exc:
-            await self._fail(job_id, exc.code, exc.message)
-            return
-        except ReferenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
-            return
-        except PersistenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
-            return
-        except Exception as exc:
-            await self._fail(job_id, "study_failed", str(exc))
-            return
-        if await self._is_cancelled(job_id):
-            await self._cancel(job_id)
-            return
-        digest = sha256_hex(canonical_json(request))
-        receipt = result.receipt.model_copy(update={"requestHash": digest})
-        try:
-            await asyncio.to_thread(
-                finish_job,
-                self._project_root,
-                job_id,
-                state="succeeded",
-                diagnostics=list(receipt.diagnostics),
-                receipt=receipt,
-            )
-        except PersistenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
+        await self._finish_process(
+            job_id,
+            request,
+            outcome,
+            failure_code=failure_code,
+            kind="child",
+        )
 
     async def _run_node(self, job_id: str, request: dict[str, Any]) -> None:
         if await self._is_cancelled(job_id):
@@ -228,22 +171,49 @@ class JobRunner:
         env = os.environ.copy()
         env["NODE_NO_WARNINGS"] = "1"
         try:
-            proc = await asyncio.create_subprocess_exec(
-                node,
-                str(script),
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+            outcome = await self._supervise(
+                job_id,
+                [node, str(script)],
+                json.dumps(request).encode("utf-8"),
                 cwd=str(_repo_root()),
                 env=env,
             )
-        except OSError as exc:
-            await self._fail(job_id, "worker_start", f"Node worker failed to start: {exc}")
+        except _StartError as exc:
+            await self._fail(job_id, "worker_start", f"Node worker failed to start: {exc.message}")
             return
+        await self._finish_process(
+            job_id,
+            request,
+            outcome,
+            failure_code="render_failed",
+            kind="node",
+        )
+
+    async def _supervise(
+        self,
+        job_id: str,
+        argv: list[str],
+        payload: bytes,
+        *,
+        cwd: str | None,
+        env: dict[str, str],
+    ) -> _ProcessResult:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=cwd,
+                env=env,
+            )
+        except OSError as exc:
+            raise _StartError(str(exc)) from exc
 
         if proc.stdin is None or proc.stdout is None or proc.stderr is None:
-            await self._fail(job_id, "worker_start", "Node worker pipes were not created")
-            return
+            if proc.returncode is None:
+                proc.kill()
+            raise _StartError("worker pipes were not created")
         self._procs.add(proc)
         killed = False
         timed_out = False
@@ -252,7 +222,6 @@ class JobRunner:
         stdout_task = asyncio.create_task(_read_stream(proc.stdout))
         stderr_task = asyncio.create_task(_read_stream(proc.stderr))
         try:
-            payload = json.dumps(request).encode("utf-8")
             proc.stdin.write(payload)
             await proc.stdin.drain()
             proc.stdin.close()
@@ -278,6 +247,12 @@ class JobRunner:
                         break
             stdout = await stdout_task
             stderr = await stderr_task
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # A killed or timed-out child can close the pipes. Cancel still wins.
+            if not killed and not timed_out:
+                raise
         finally:
             if proc.returncode is None:
                 proc.kill()
@@ -287,44 +262,49 @@ class JobRunner:
             if not stderr_task.done():
                 stderr_task.cancel()
             self._procs.discard(proc)
+        return _ProcessResult(
+            returncode=proc.returncode,
+            stdout=stdout,
+            stderr=stderr,
+            killed=killed,
+            timed_out=timed_out,
+        )
 
-        if timed_out:
-            await self._fail(job_id, "worker_start", "Node worker timed out")
+    async def _finish_process(
+        self,
+        job_id: str,
+        request: dict[str, Any],
+        outcome: _ProcessResult,
+        *,
+        failure_code: str,
+        kind: str,
+    ) -> None:
+        if outcome.timed_out:
+            if kind == "node":
+                await self._fail(job_id, "worker_start", "Node worker timed out")
+            else:
+                await self._fail(job_id, failure_code, "job child timed out")
             return
-        if proc.returncode == 0:
-            await self._accept_receipt(job_id, request, stdout)
-            return
-        if killed:
+        if outcome.killed or await self._is_cancelled(job_id):
             await self._cancel(job_id)
             return
-        message = _worker_error_message(stdout, stderr)
-        code = _worker_error_code(stdout)
-        await self._fail(job_id, code, message)
-
-    async def _accept_receipt(self, job_id: str, request: dict[str, Any], stdout: bytes) -> None:
-        try:
-            parsed = json.loads(stdout.decode("utf-8"))
-            receipt = OperationReceipt.model_validate(parsed)
-        except (UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
-            await self._fail(
-                job_id,
-                "render_failed",
-                f"Node worker returned an invalid receipt: {exc}",
-            )
-            return
-        digest = sha256_hex(canonical_json(request))
-        receipt = receipt.model_copy(update={"requestHash": digest})
-        try:
+        if outcome.returncode == 0:
+            accept = accept_node_stdout if kind == "node" else accept_child_stdout
             await asyncio.to_thread(
-                finish_job,
+                accept,
                 self._project_root,
                 job_id,
-                state="succeeded",
-                diagnostics=list(receipt.diagnostics),
-                receipt=receipt,
+                request,
+                outcome.stdout,
+                failure_code,
             )
-        except PersistenceError as exc:
-            await self._fail(job_id, exc.code, exc.message)
+            return
+        fallback = "Node worker failed" if kind == "node" else "job child failed"
+        await self._fail(
+            job_id,
+            _worker_error_code(outcome.stdout, failure_code),
+            _worker_error_message(outcome.stdout, outcome.stderr, fallback),
+        )
 
     async def _fail(self, job_id: str, code: str, error: str) -> None:
         await asyncio.to_thread(
@@ -356,6 +336,108 @@ class JobRunner:
             return
 
 
+def accept_node_stdout(
+    project_root: Path,
+    job_id: str,
+    request: dict[str, Any],
+    stdout: bytes,
+    failure_code: str = "render_failed",
+) -> str:
+    """Publish a Node design.render result, or cancel without publishing."""
+    return _accept_stdout(
+        project_root,
+        job_id,
+        request,
+        stdout,
+        failure_code=failure_code,
+        kind="node",
+    )
+
+
+def accept_child_stdout(
+    project_root: Path,
+    job_id: str,
+    request: dict[str, Any],
+    stdout: bytes,
+    failure_code: str = "render_failed",
+) -> str:
+    """Publish a child result after exit 0, or cancel without publishing."""
+    return _accept_stdout(
+        project_root,
+        job_id,
+        request,
+        stdout,
+        failure_code=failure_code,
+        kind="child",
+    )
+
+
+def _accept_stdout(
+    project_root: Path,
+    job_id: str,
+    request: dict[str, Any],
+    stdout: bytes,
+    *,
+    failure_code: str,
+    kind: str,
+) -> str:
+    if cancel_requested(project_root, job_id):
+        _mark_cancelled(project_root, job_id)
+        return "cancelled"
+    try:
+        parsed = json.loads(stdout.decode("utf-8"))
+        if not isinstance(parsed, dict):
+            raise PersistenceError("worker stdout is not a JSON object", failure_code)
+        if kind == "node":
+            receipt = publish_node_render(project_root, request, parsed)
+        else:
+            receipt = publish_child_result(project_root, request, parsed)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        _mark_failed(project_root, job_id, failure_code, "worker returned invalid JSON")
+        return "failed"
+    except PersistenceError as exc:
+        code = exc.code if exc.code else failure_code
+        _mark_failed(project_root, job_id, code, exc.message)
+        return "failed"
+    if cancel_requested(project_root, job_id):
+        _mark_cancelled(project_root, job_id)
+        return "cancelled"
+    finished = finish_job(
+        project_root,
+        job_id,
+        state="succeeded",
+        diagnostics=list(receipt.diagnostics),
+        receipt=receipt,
+    )
+    if finished is not None and finished["state"] == "succeeded":
+        return "succeeded"
+    if cancel_requested(project_root, job_id):
+        _mark_cancelled(project_root, job_id)
+        return "cancelled"
+    _mark_failed(project_root, job_id, "protocol", "job was not running when it finished")
+    return "failed"
+
+
+def _mark_failed(project_root: Path, job_id: str, code: str, error: str) -> None:
+    finish_job(
+        project_root,
+        job_id,
+        state="failed",
+        diagnostics=[error],
+        error_code=code,
+        error_text=error,
+    )
+
+
+def _mark_cancelled(project_root: Path, job_id: str) -> None:
+    finish_job(
+        project_root,
+        job_id,
+        state="cancelled",
+        diagnostics=["cancelled"],
+    )
+
+
 def _bounded_workers(workers: int) -> int:
     if workers < 0:
         raise PersistenceError("worker count cannot be negative", "invalid_request")
@@ -369,11 +451,35 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[3]
 
 
+def _python_root() -> Path:
+    # python/motif_server/api/runner.py -> python/
+    return Path(__file__).resolve().parents[2]
+
+
 def _worker_script() -> Path:
     override = os.environ.get("MOTIF_NODE_WORKER")
     if override:
         return Path(override)
     return _repo_root() / "packages" / "service" / "bin" / "worker.mjs"
+
+
+def _python_child_argv() -> list[str] | None:
+    override = os.environ.get("MOTIF_JOB_CHILD")
+    if override:
+        # Reject URLs before Path. Path("https://…") would collapse the scheme.
+        if "://" in override:
+            return None
+        return [sys.executable, override]
+    return [sys.executable, "-m", "motif_server.persistence.child"]
+
+
+def _child_env() -> dict[str, str]:
+    env = os.environ.copy()
+    root = str(_python_root())
+    prior = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = root if prior == "" else root + os.pathsep + prior
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
 
 
 async def _read_stream(stream: asyncio.StreamReader) -> bytes:
@@ -385,21 +491,29 @@ async def _read_stream(stream: asyncio.StreamReader) -> bytes:
         chunks.append(block)
 
 
-def _worker_error_message(stdout: bytes, stderr: bytes) -> str:
+def _worker_error_message(stdout: bytes, stderr: bytes, fallback: str) -> str:
     parsed = _stdout_object(stdout)
     if isinstance(parsed, dict) and isinstance(parsed.get("error"), str):
         return parsed["error"]
     text = stderr.decode("utf-8", errors="replace").strip()
     if text:
         return text
-    return "Node worker failed"
+    return fallback
 
 
-def _worker_error_code(stdout: bytes) -> str:
+def _worker_error_code(stdout: bytes, default: str) -> str:
     parsed = _stdout_object(stdout)
     if isinstance(parsed, dict) and isinstance(parsed.get("code"), str):
-        return parsed["code"]
-    return "render_failed"
+        code = parsed["code"]
+        if (
+            code
+            and len(code) <= 80
+            and "\n" not in code
+            and "\r" not in code
+            and "\x00" not in code
+        ):
+            return code
+    return default
 
 
 def _stdout_object(stdout: bytes) -> object:

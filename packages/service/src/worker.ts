@@ -13,7 +13,8 @@ export async function runWorker(): Promise<number> {
   }
   const result = await executeOperation(parsed);
   if (result.ok) {
-    writeResult(result.receipt);
+    // Staged bytes, not a receipt. Python publishes after sha256 matches.
+    writeResult(result);
     return 0;
   }
   writeResult({ ok: false, code: result.code, error: result.error });

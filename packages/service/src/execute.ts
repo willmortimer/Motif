@@ -1,15 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
-
-import {
-  OperationReceiptSchema,
-  OperationRequestSchema,
-  type OperationReceipt,
-} from "@motif/contracts";
-import { canonicalJson } from "@motif/contracts";
-import { sha256Hex } from "@motif/contracts";
+import { OperationRequestSchema } from "@motif/contracts";
 import { hashContent } from "@motif/core";
-import { loadProject, resolveSelector, type MotifProject } from "@motif/project";
+import { loadProject, resolveSelector } from "@motif/project";
 import {
   encodePngToFormat,
   optimizeSvg,
@@ -29,9 +20,26 @@ const MEDIA_TYPES: Record<string, string> = {
   avif: "image/avif",
 };
 
+export type StagedOutput = {
+  id: string;
+  sha256: string;
+  mediaType: string;
+  bytes: number;
+  base64: string;
+};
+
+/**
+ * Successful design.render does not write the caller's `out` file and does
+ * not publish the content-addressed store. Python checks these bytes and
+ * publishes them after the process exits 0.
+ */
 export type WorkerSuccess = {
   ok: true;
-  receipt: OperationReceipt;
+  operation: "design.render";
+  implementation: string;
+  timingsMs: { render: number };
+  diagnostics: string[];
+  outputs: StagedOutput[];
 };
 
 export type WorkerFailure = {
@@ -77,8 +85,6 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
     }
     const formats = readFormats(request.parameters, request.profile.format);
     const optimize = request.parameters.optimize === true;
-    const out = readString(request.parameters, "out");
-    const outputRoot = out !== undefined ? path.resolve(out) : project.outputDir;
     const rendered = renderDesign({
       design: match.design.definition,
       ...(match.variant.args !== undefined ? { variantArgs: match.variant.args } : {}),
@@ -90,9 +96,7 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
         ...(match.variant.frame !== undefined ? { frame: match.variant.frame } : {}),
       },
     });
-    const outputs = await writeFormats({
-      project,
-      outputRoot,
+    const outputs = await stageFormats({
       designId: match.designId,
       variantId: match.variantId,
       formats,
@@ -100,22 +104,14 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
       rendered,
       pixelRatio: match.design.definition.canvas.pixelRatio ?? 1,
     });
-    const receiptCandidate = {
-      schemaVersion: 1 as const,
-      operation: "design.render" as const,
-      requestHash: sha256Hex(canonicalJson(request)),
-      cache: "miss" as const,
-      inputs: [],
-      outputs: outputs.refs,
+    return {
+      ok: true,
+      operation: "design.render",
       implementation: "node:@motif/renderer",
       timingsMs: { render: Date.now() - started },
       diagnostics: outputs.diagnostics,
+      outputs: outputs.staged,
     };
-    const receipt = OperationReceiptSchema.safeParse(receiptCandidate);
-    if (!receipt.success) {
-      return fail("render_failed", "design.render receipt was invalid");
-    }
-    return { ok: true, receipt: receipt.data };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return fail("render_failed", message);
@@ -126,9 +122,7 @@ function fail(code: string, error: string): WorkerFailure {
   return { ok: false, code, error: shorten(error) };
 }
 
-async function writeFormats(input: {
-  project: MotifProject;
-  outputRoot: string;
+async function stageFormats(input: {
   designId: string;
   variantId: string;
   formats: string[];
@@ -136,22 +130,15 @@ async function writeFormats(input: {
   rendered: RenderDesignResult;
   pixelRatio: number;
 }): Promise<{
-  refs: OperationReceipt["outputs"];
+  staged: StagedOutput[];
   diagnostics: string[];
 }> {
-  const refs: OperationReceipt["outputs"] = [];
+  const staged: StagedOutput[] = [];
   const diagnostics: string[] = [];
   let pngRaster: ReturnType<typeof rasterizeSvgToPng> | undefined;
   const { rendered } = input;
 
   for (const format of input.formats) {
-    const absolutePath = path.join(
-      input.outputRoot,
-      input.designId,
-      `${input.variantId}.${format}`,
-    );
-    await mkdir(path.dirname(absolutePath), { recursive: true });
-
     if (
       rendered.raster !== undefined &&
       rendered.svg === undefined &&
@@ -165,10 +152,8 @@ async function writeFormats(input: {
               height: rendered.artifact.height,
             }
           : await encodePngToFormat(rendered.raster, format as "webp" | "jpeg" | "avif");
-      await writeFile(absolutePath, encoded.data);
-      pushArtifact(input.project, refs, diagnostics, {
+      pushStaged(staged, diagnostics, {
         format,
-        absolutePath,
         bytes: encoded.data,
         width: encoded.width,
         height: encoded.height,
@@ -186,10 +171,8 @@ async function writeFormats(input: {
       : rendered.svg;
 
     if (format === "svg") {
-      await writeFile(absolutePath, svg, "utf8");
-      pushArtifact(input.project, refs, diagnostics, {
+      pushStaged(staged, diagnostics, {
         format,
-        absolutePath,
         bytes: svg,
         width: rendered.artifact.width,
         height: rendered.artifact.height,
@@ -201,11 +184,12 @@ async function writeFormats(input: {
       throw new Error(`Unsupported format "${format}"`);
     }
     pngRaster ??= rasterizeSvgToPng(svg, { pixelRatio: input.pixelRatio });
+    diagnostics.push(
+      `renderer ${pngRaster.renderer} ${pngRaster.rendererVersion}`,
+    );
     if (format === "png") {
-      await writeFile(absolutePath, pngRaster.data);
-      pushArtifact(input.project, refs, diagnostics, {
+      pushStaged(staged, diagnostics, {
         format,
-        absolutePath,
         bytes: pngRaster.data,
         width: pngRaster.width,
         height: pngRaster.height,
@@ -216,56 +200,55 @@ async function writeFormats(input: {
       pngRaster.data,
       format as "webp" | "jpeg" | "avif",
     );
-    await writeFile(absolutePath, encoded.data);
-    pushArtifact(input.project, refs, diagnostics, {
+    pushStaged(staged, diagnostics, {
       format,
-      absolutePath,
       bytes: encoded.data,
       width: encoded.width,
       height: encoded.height,
     });
   }
 
-  return { refs, diagnostics };
+  return { staged, diagnostics };
 }
 
-function pushArtifact(
-  project: MotifProject,
-  refs: OperationReceipt["outputs"],
+function pushStaged(
+  staged: StagedOutput[],
   diagnostics: string[],
   artifact: {
     format: string;
-    absolutePath: string;
     bytes: string | Uint8Array;
     width: number;
     height: number;
   },
 ): void {
-  const sha256 = hashContent(artifact.bytes);
-  const relativePath = relativeOutputPath(project.root, artifact.absolutePath);
+  const encoded = stageBytes(artifact.bytes);
   const mediaType = MEDIA_TYPES[artifact.format] ?? "application/octet-stream";
-  const byteLength =
-    typeof artifact.bytes === "string"
-      ? Buffer.byteLength(artifact.bytes)
-      : artifact.bytes.byteLength;
-  refs.push({
-    schemaVersion: 1,
-    id: `out-${artifact.format}-${sha256.slice(0, 8)}`,
-    sha256,
+  staged.push({
+    id: `out-${artifact.format}-${encoded.sha256.slice(0, 8)}`,
+    sha256: encoded.sha256,
     mediaType,
-    bytes: byteLength,
+    bytes: encoded.byteLength,
+    base64: encoded.base64,
   });
+  // Python publishes this path from the staged bytes. Node does not write it.
+  const prefix = encoded.sha256.slice(0, 2);
+  const relativePath = `.motif/objects/sha256/${prefix}/${encoded.sha256}`;
   diagnostics.push(
     `artifact ${artifact.format} ${artifact.width} ${artifact.height} ${relativePath}`,
   );
 }
 
-function relativeOutputPath(projectRoot: string, absolutePath: string): string {
-  const relative = path.relative(projectRoot, absolutePath);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
-    return absolutePath;
-  }
-  return relative.split(path.sep).join("/");
+function stageBytes(bytes: string | Uint8Array): {
+  sha256: string;
+  base64: string;
+  byteLength: number;
+} {
+  const data = typeof bytes === "string" ? Buffer.from(bytes, "utf8") : Buffer.from(bytes);
+  return {
+    sha256: hashContent(data),
+    base64: data.toString("base64"),
+    byteLength: data.byteLength,
+  };
 }
 
 function readFormats(
