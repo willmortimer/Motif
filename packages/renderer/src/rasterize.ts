@@ -5,6 +5,13 @@ export type RasterFormat = "png" | "webp" | "jpeg" | "avif";
 
 export interface RasterizeSvgOptions {
   pixelRatio?: number;
+  /**
+   * Load the host font database. Default false: a full scan costs seconds
+   * per `Resvg` instance and makes icon receipts depend on the machine.
+   * Pass true, or `fontFiles`, when the SVG actually uses text.
+   */
+  loadSystemFonts?: boolean;
+  fontFiles?: readonly string[];
 }
 
 export interface RasterizedImage {
@@ -28,6 +35,12 @@ export function rasterizeSvgToPng(
 ): RasterizedImage {
   const pixelRatio = options.pixelRatio ?? 1;
   const resvg = new Resvg(svg, {
+    font: {
+      loadSystemFonts: options.loadSystemFonts ?? false,
+      ...(options.fontFiles !== undefined && options.fontFiles.length > 0
+        ? { fontFiles: [...options.fontFiles] }
+        : {}),
+    },
     ...(pixelRatio === 1
       ? { fitTo: { mode: "original" as const } }
       : { fitTo: { mode: "zoom" as const, value: pixelRatio } }),

@@ -1,0 +1,60 @@
+{
+  "sprint": "v0.3B",
+  "wave": "Q0",
+  "base": "0694f6c80e1cab14c4d2f1065917cd17bea25589",
+  "recordedAt": "2026-12-01T06:40:00Z",
+  "ico": {
+    "test": "packages/renderer/src/recipes.test.ts encodes a multi-size ICO",
+    "cause": "rasterizeSvgToPng constructed @resvg/resvg-js with the default loadSystemFonts:true. Each Resvg instance rescanned the host font database. Two 16/32px rasters took about 5s and the default 5000ms vitest timeout fired. encodeIco itself was about 2ms.",
+    "fix": "Default loadSystemFonts to false. Callers that need text pass loadSystemFonts or fontFiles.",
+    "afterFixMs": {
+      "raster16": 5,
+      "raster32": 0,
+      "encodeIco": 0,
+      "faviconBundle": 26
+    },
+    "rendererStillUsed": "@resvg/resvg-js",
+    "note": "motif-svg reporting resvg 0.50.0 does not mean this path used it."
+  },
+  "javascript": {
+    "suitesWithTests": "all passed",
+    "rendererSeconds": 1.88,
+    "cliSeconds": 26.5,
+    "noTestScript": [
+      "examples/from-existing-tilde",
+      "examples/logo-reconstruction",
+      "examples/theme-system",
+      "examples/wordmark",
+      "packages/editor-bundle",
+      "packages/motif",
+      "packages/ui"
+    ]
+  },
+  "typecheck": {
+    "command": "pnpm typecheck",
+    "status": "pass",
+    "seconds": 9.5
+  },
+  "python": {
+    "command": "uv run pytest -q",
+    "passed": 61,
+    "failed": 1,
+    "seconds": 12.88,
+    "failure": "tests/test_persistence.py::test_concurrent_distinct_keys_both_commit raised BusyDatabaseError('database is locked') despite WAL and a 5000ms busy timeout. Owned by S2."
+  },
+  "native": {
+    "command": "cargo test --offline",
+    "crate": "native/motif-svg",
+    "status": "pass",
+    "tests": 0,
+    "note": "No Rust unit tests exist yet. V1 adds them."
+  },
+  "packaging": {
+    "status": "not-run",
+    "knownGap": "scripts/smoke-pack.mjs PACK_FILTERS omits @motif/mcp, so a consumer install of the MCP package 404s. Deferred to Q2."
+  },
+  "browser": {
+    "status": "not-run",
+    "note": "Playwright and gallery qualification are Q1."
+  }
+}
