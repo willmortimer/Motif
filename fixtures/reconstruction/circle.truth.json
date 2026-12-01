@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "kind": "circle",
+  "center": [
+    128.0,
+    128.0
+  ],
+  "radius": 80.0,
+  "sectorCount": null,
+  "tolerances": {
+    "radiusRelative": 0.02,
+    "sectorCountExact": true
+  }
+}

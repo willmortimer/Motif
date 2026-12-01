@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "kind": "sector_ring_noisy",
+  "center": [
+    128.0,
+    128.0
+  ],
+  "radius": 90.0,
+  "innerRadius": 35.0,
+  "sectorCount": 6,
+  "sectorAngle": 36.0,
+  "tolerances": {
+    "radiusRelative": 0.02,
+    "sectorCountExact": true
+  },
+  "notes": "Corrupted copy; expect multiple candidates and never certainty=exact"
+}

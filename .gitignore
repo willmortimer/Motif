@@ -11,6 +11,8 @@ examples/FROM_EXISTING.md
 node_modules/
 native/**/target/
 **/.venv/
+__pycache__/
+*.py[cod]
 dist/
 build/
 coverage/
