@@ -1,7 +1,20 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { Resvg } from "@resvg/resvg-js";
 import sharp from "sharp";
 
+import { readSvgSize } from "./boards/svg-utils.ts";
+import {
+  motifSvgRender,
+  motifSvgVersion,
+  resolveMotifSvgBinary,
+} from "./motif-svg.ts";
+
 export type RasterFormat = "png" | "webp" | "jpeg" | "avif";
+
+export type RasterRenderer = "motif-svg" | "resvg-js" | "sharp";
 
 export interface RasterizeSvgOptions {
   pixelRatio?: number;
@@ -9,9 +22,15 @@ export interface RasterizeSvgOptions {
    * Load the host font database. Default false: a full scan costs seconds
    * per `Resvg` instance and makes icon receipts depend on the machine.
    * Pass true, or `fontFiles`, when the SVG actually uses text.
+   * Only applies when `renderer` is `"resvg-js"`.
    */
   loadSystemFonts?: boolean;
   fontFiles?: readonly string[];
+  /**
+   * SVG raster backend. Default `"motif-svg"` (native resvg). Pass
+   * `"resvg-js"` to keep the Node binding for comparison / fallback opt-in.
+   */
+  renderer?: RasterRenderer;
 }
 
 export interface RasterizedImage {
@@ -24,16 +43,83 @@ export interface RasterizedImage {
     | "image/webp"
     | "image/jpeg"
     | "image/avif";
+  /** SVG→PNG backend that produced this image (or provenance copied by helpers). */
+  renderer: RasterRenderer;
+  /**
+   * For motif-svg: the `resvg` field from `motif-svg version`.
+   * For resvg-js: the literal `"resvg-js"`.
+   */
+  rendererVersion: string;
 }
 
-/**
- * Rasterize normalized SVG to PNG via resvg.
- */
-export function rasterizeSvgToPng(
+function resolveRasterSize(
   svg: string,
-  options: RasterizeSvgOptions = {},
+  pixelRatio: number,
+): { width: number; height: number } {
+  let width: number;
+  let height: number;
+  try {
+    ({ width, height } = readSvgSize(svg));
+  } catch {
+    throw new Error(
+      "Cannot determine SVG raster size: document needs width/height attributes or a viewBox",
+    );
+  }
+  if (!(width > 0) || !(height > 0)) {
+    throw new Error(
+      "Cannot determine SVG raster size: width and height must be positive",
+    );
+  }
+  return {
+    width: Math.max(1, Math.round(width * pixelRatio)),
+    height: Math.max(1, Math.round(height * pixelRatio)),
+  };
+}
+
+function rasterizeWithMotifSvg(
+  svg: string,
+  width: number,
+  height: number,
 ): RasterizedImage {
-  const pixelRatio = options.pixelRatio ?? 1;
+  if (resolveMotifSvgBinary() === undefined) {
+    throw new Error(
+      "motif-svg binary not found. Set MOTIF_SVG or build native/motif-svg (release or debug). Pass renderer: \"resvg-js\" to use @resvg/resvg-js instead.",
+    );
+  }
+
+  const dir = mkdtempSync(path.join(tmpdir(), "motif-raster-"));
+  const svgPath = path.join(dir, "input.svg");
+  const pngPath = path.join(dir, "output.png");
+  try {
+    writeFileSync(svgPath, svg, "utf8");
+    const rendered = motifSvgRender(svgPath, width, height, pngPath);
+    const data = new Uint8Array(readFileSync(pngPath));
+    const version = motifSvgVersion();
+    const rendererVersion = version.resvg;
+    if (rendererVersion === undefined || rendererVersion.length === 0) {
+      throw new Error(
+        "motif-svg version did not report a resvg version after a successful render",
+      );
+    }
+    return {
+      data,
+      width: rendered.width,
+      height: rendered.height,
+      format: "png",
+      mediaType: "image/png",
+      renderer: "motif-svg",
+      rendererVersion,
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function rasterizeWithResvgJs(
+  svg: string,
+  options: RasterizeSvgOptions,
+  pixelRatio: number,
+): RasterizedImage {
   const resvg = new Resvg(svg, {
     font: {
       loadSystemFonts: options.loadSystemFonts ?? false,
@@ -54,7 +140,28 @@ export function rasterizeSvgToPng(
     height: rendered.height,
     format: "png",
     mediaType: "image/png",
+    renderer: "resvg-js",
+    rendererVersion: "resvg-js",
   };
+}
+
+/**
+ * Rasterize normalized SVG to PNG.
+ * Default backend is native motif-svg; pass `renderer: "resvg-js"` for the Node binding.
+ */
+export function rasterizeSvgToPng(
+  svg: string,
+  options: RasterizeSvgOptions = {},
+): RasterizedImage {
+  const pixelRatio = options.pixelRatio ?? 1;
+  const renderer = options.renderer ?? "motif-svg";
+
+  if (renderer === "resvg-js") {
+    return rasterizeWithResvgJs(svg, options, pixelRatio);
+  }
+
+  const { width, height } = resolveRasterSize(svg, pixelRatio);
+  return rasterizeWithMotifSvg(svg, width, height);
 }
 
 async function encodeWithSharp(
@@ -93,12 +200,15 @@ async function encodeWithSharp(
         ? "image/jpeg"
         : "image/avif";
 
+  // Sharp only re-encodes PNG bytes. It is not the SVG renderer.
   return {
     data: new Uint8Array(buffer),
     width,
     height,
     format,
     mediaType,
+    renderer: "sharp",
+    rendererVersion: "sharp",
   };
 }
 
@@ -140,12 +250,17 @@ export async function encodePngToFormat(
 }
 
 /**
- * Rasterize SVG directly to WebP (resvg → PNG → Sharp).
+ * Rasterize SVG directly to WebP (motif-svg/resvg-js → PNG → Sharp).
  */
 export async function rasterizeSvgToWebp(
   svg: string,
   options: RasterizeSvgOptions = {},
 ): Promise<RasterizedImage> {
   const png = rasterizeSvgToPng(svg, options);
-  return encodePngToWebp(png.data);
+  const webp = await encodePngToWebp(png.data);
+  return {
+    ...webp,
+    renderer: png.renderer,
+    rendererVersion: png.rendererVersion,
+  };
 }

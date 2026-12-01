@@ -11,6 +11,7 @@ import {
   normalizeSvg,
   rasterizeSvgToPng,
   renderDesign,
+  resolveMotifSvgBinary,
 } from "./index.ts";
 
 describe("normalizeSvg", () => {
@@ -116,12 +117,14 @@ describe("rasterizeSvg", () => {
   <rect width="100" height="100" fill="#ff0000" />
 </svg>`;
 
-  it("rasterizes SVG to PNG with canvas dimensions", () => {
-    const png = rasterizeSvgToPng(svg);
+  it("rasterizes SVG to PNG with canvas dimensions via resvg-js", () => {
+    const png = rasterizeSvgToPng(svg, { renderer: "resvg-js" });
 
     expect(png.format).toBe("png");
     expect(png.width).toBe(100);
     expect(png.height).toBe(100);
+    expect(png.renderer).toBe("resvg-js");
+    expect(png.rendererVersion).toBe("resvg-js");
     expect(png.data.byteLength).toBeGreaterThan(0);
     expect(png.data[0]).toBe(0x89);
     expect(png.data[1]).toBe(0x50);
@@ -129,8 +132,19 @@ describe("rasterizeSvg", () => {
     expect(png.data[3]).toBe(0x47);
   });
 
-  it("encodes PNG to WebP with matching dimensions", async () => {
+  it("reports motif-svg renderer when the native binary is available", () => {
+    if (resolveMotifSvgBinary() === undefined) {
+      return;
+    }
     const png = rasterizeSvgToPng(svg);
+    expect(png.renderer).toBe("motif-svg");
+    expect(png.rendererVersion.length).toBeGreaterThan(0);
+    expect(png.width).toBe(100);
+    expect(png.height).toBe(100);
+  });
+
+  it("encodes PNG to WebP with matching dimensions", async () => {
+    const png = rasterizeSvgToPng(svg, { renderer: "resvg-js" });
     const webp = await encodePngToWebp(png.data);
 
     expect(webp.format).toBe("webp");
@@ -142,7 +156,7 @@ describe("rasterizeSvg", () => {
   });
 
   it("encodes PNG to JPEG and AVIF", async () => {
-    const png = rasterizeSvgToPng(svg);
+    const png = rasterizeSvgToPng(svg, { renderer: "resvg-js" });
     const jpeg = await encodePngToJpeg(png.data);
     const avif = await encodePngToAvif(png.data);
 
@@ -170,8 +184,8 @@ describe("image diff", () => {
   it(
     "detects pixel differences and builds a preview",
     async () => {
-      const left = rasterizeSvgToPng(red);
-      const right = rasterizeSvgToPng(blue);
+      const left = rasterizeSvgToPng(red, { renderer: "resvg-js" });
+      const right = rasterizeSvgToPng(blue, { renderer: "resvg-js" });
       const result = await diffPngImages(left.data, right.data, "pixel");
 
       expect(result.different).toBe(true);

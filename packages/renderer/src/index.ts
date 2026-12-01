@@ -70,6 +70,7 @@ export {
   type RasterFormat,
   type RasterizeSvgOptions,
   type RasterizedImage,
+  type RasterRenderer,
 } from "./rasterize.ts";
 export {
   inspectSvg,

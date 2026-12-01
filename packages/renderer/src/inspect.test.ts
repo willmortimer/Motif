@@ -61,6 +61,7 @@ describe("inspectRaster", () => {
   it("reads png dimensions and luminance", async () => {
     const png = rasterizeSvgToPng(
       `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24" viewBox="0 0 32 24"><rect width="32" height="24" fill="#ffffff"/></svg>`,
+      { renderer: "resvg-js" },
     );
     const report = await inspectRaster(png.data);
     expect(report.width).toBe(32);

@@ -19,9 +19,11 @@ describe("ICO / ICNS", () => {
   it("encodes a multi-size ICO", () => {
     const png16 = rasterizeSvgToPng(
       `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>`,
+      { renderer: "resvg-js" },
     );
     const png32 = rasterizeSvgToPng(
       `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="blue"/></svg>`,
+      { renderer: "resvg-js" },
     );
     const ico = encodeIco([
       { width: 16, height: 16, png: png16.data },
@@ -35,6 +37,7 @@ describe("ICO / ICNS", () => {
   it("encodes an ICNS with PNG payloads", () => {
     const png = rasterizeSvgToPng(
       `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="green"/></svg>`,
+      { renderer: "resvg-js" },
     );
     const icns = encodeIcns([{ type: "ic07", png: png.data }]);
     expect(Buffer.from(icns.subarray(0, 4)).toString("ascii")).toBe("icns");

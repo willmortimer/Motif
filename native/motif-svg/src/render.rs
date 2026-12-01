@@ -8,9 +8,14 @@ use usvg::{Node, Options, Tree};
 pub fn load_tree(path: &Path) -> Result<(Tree, String), String> {
     let data = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     let text = svg_text_from_bytes(&data)?;
-    reject_active_content(&text)?;
-    let tree = Tree::from_str(&text, &parse_options()).map_err(|e| format!("parse: {e}"))?;
+    let tree = parse_svg_str(&text)?;
     Ok((tree, text))
+}
+
+/// Reject active content and parse an SVG string with usvg (no network fetch).
+pub fn parse_svg_str(text: &str) -> Result<Tree, String> {
+    reject_active_content(text)?;
+    Tree::from_str(text, &parse_options()).map_err(|e| format!("parse: {e}"))
 }
 
 fn parse_options() -> Options<'static> {
@@ -168,8 +173,12 @@ pub fn tree_bounds(tree: &Tree) -> (f64, f64, f64, f64) {
     }
 }
 
-/// Render SVG into a pixmap of exactly `width` × `height` and write PNG.
-pub fn render_png(tree: &Tree, width: u32, height: u32, output: &Path) -> Result<(), String> {
+/// Render SVG into a pixmap of exactly `width` × `height`.
+pub fn render_to_pixmap(
+    tree: &Tree,
+    width: u32,
+    height: u32,
+) -> Result<tiny_skia::Pixmap, String> {
     if width == 0 || height == 0 {
         return Err("width and height must be > 0".to_string());
     }
@@ -180,6 +189,12 @@ pub fn render_png(tree: &Tree, width: u32, height: u32, output: &Path) -> Result
     let sy = height as f32 / tree.size().height();
     let transform = tiny_skia::Transform::from_scale(sx, sy);
     resvg::render(tree, transform, &mut pixmap.as_mut());
+    Ok(pixmap)
+}
+
+/// Render SVG into a pixmap of exactly `width` × `height` and write PNG.
+pub fn render_png(tree: &Tree, width: u32, height: u32, output: &Path) -> Result<(), String> {
+    let pixmap = render_to_pixmap(tree, width, height)?;
 
     if let Some(parent) = output.parent() {
         if !parent.as_os_str().is_empty() {
@@ -191,4 +206,90 @@ pub fn render_png(tree: &Tree, width: u32, height: u32, output: &Path) -> Result
         .save_png(output)
         .map_err(|e| format!("write png {}: {e}", output.display()))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encode_png(tree: &Tree, width: u32, height: u32) -> Vec<u8> {
+        let pixmap = render_to_pixmap(tree, width, height).expect("pixmap");
+        pixmap.encode_png().expect("encode png")
+    }
+
+    #[test]
+    fn rect_16x16_renders_matching_dimensions() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+  <rect width="16" height="16" fill="#ff0000"/>
+</svg>"##;
+        let tree = parse_svg_str(svg).expect("parse");
+        let pixmap = render_to_pixmap(&tree, 16, 16).expect("render");
+        assert_eq!(pixmap.width(), 16);
+        assert_eq!(pixmap.height(), 16);
+        let png = pixmap.encode_png().expect("encode");
+        assert!(png.len() > 8);
+        assert_eq!(&png[0..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn transparent_background_keeps_empty_pixel_alpha_zero() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+  <rect x="8" y="8" width="8" height="8" fill="#00ff00"/>
+</svg>"##;
+        let tree = parse_svg_str(svg).expect("parse");
+        let pixmap = render_to_pixmap(&tree, 16, 16).expect("render");
+        let pixel = pixmap.pixel(0, 0).expect("pixel");
+        assert_eq!(pixel.alpha(), 0);
+    }
+
+    #[test]
+    fn nested_transforms_paint_expected_pixel() {
+        // translate(4,4) then translate(4,4) → red 2×2 rect covers [8,10)×[8,10)
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+  <g transform="translate(4 4)">
+    <g transform="translate(4 4)">
+      <rect width="2" height="2" fill="#ff0000"/>
+    </g>
+  </g>
+</svg>"##;
+        let tree = parse_svg_str(svg).expect("parse");
+        let pixmap = render_to_pixmap(&tree, 16, 16).expect("render");
+        let painted = pixmap.pixel(9, 9).expect("painted pixel");
+        assert!(painted.alpha() > 0, "nested transform pixel should be painted");
+        assert!(painted.red() > 200, "expected red channel high, got {}", painted.red());
+        let empty = pixmap.pixel(0, 0).expect("empty pixel");
+        assert_eq!(empty.alpha(), 0);
+    }
+
+    #[test]
+    fn invalid_xml_returns_error() {
+        let err = parse_svg_str("<svg><rect></oops>").expect_err("invalid xml");
+        assert!(
+            err.contains("parse"),
+            "expected parse error, got: {err}"
+        );
+    }
+
+    #[test]
+    fn script_content_is_rejected() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+  <script>alert(1)</script>
+  <rect width="8" height="8" fill="#000"/>
+</svg>"##;
+        let err = parse_svg_str(svg).expect_err("script should reject");
+        assert_eq!(err, "active content");
+        assert!(reject_active_content(svg).is_err());
+    }
+
+    #[test]
+    fn identical_svg_yields_identical_png_bytes() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+  <rect width="16" height="16" fill="#112233"/>
+  <circle cx="8" cy="8" r="4" fill="#ff9900"/>
+</svg>"##;
+        let tree = parse_svg_str(svg).expect("parse");
+        let first = encode_png(&tree, 16, 16);
+        let second = encode_png(&tree, 16, 16);
+        assert_eq!(first, second);
+    }
 }
