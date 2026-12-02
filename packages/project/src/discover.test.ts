@@ -135,6 +135,41 @@ describe("discoverInventory", () => {
     ).toBe(true);
   });
 
+  it("reads hex color literals from host JSON themes", async () => {
+    const host = await mkdtemp(path.join(tmpdir(), "motif-discover-theme-"));
+    const capsule = path.join(host, "motif");
+    await mkdir(path.join(host, "themes"), { recursive: true });
+    await mkdir(capsule, { recursive: true });
+    await writeFile(
+      path.join(host, "themes", "kage.json"),
+      JSON.stringify({
+        name: "Kage",
+        themes: [
+          {
+            name: "Kage Light",
+            mode: "light",
+            colors: { background: "#f4f1ea", foreground: "#1a1d23" },
+          },
+        ],
+      }),
+      "utf8",
+    );
+
+    const report = await discoverInventory({
+      root: capsule,
+      mode: "tokens",
+      discovery: { hostRoot: "..", include: ["themes/**"] },
+    });
+
+    expect(report.colors.map((color) => color.original).sort()).toEqual([
+      "#1a1d23",
+      "#f4f1ea",
+    ]);
+    expect(report.colors.some((color) => color.original === "light")).toBe(
+      false,
+    );
+  });
+
   it("requires include when hostRoot is set", async () => {
     const host = await mkdtemp(path.join(tmpdir(), "motif-discover-host-"));
     const capsule = path.join(host, "motif");

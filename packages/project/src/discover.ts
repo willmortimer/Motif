@@ -708,8 +708,20 @@ function walkJsonTokens(
       continue;
     }
     const next = tokenPath ? `${tokenPath}.${key}` : key;
+    if (typeof child === "string" && looksLikeColorLiteral(child)) {
+      visit(next, child.trim());
+      continue;
+    }
     walkJsonTokens(child, next, visit);
   }
+}
+
+function looksLikeColorLiteral(value: string): boolean {
+  const trimmed = value.trim();
+  return (
+    /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(trimmed) ||
+    /^(?:rgb|rgba|hsl|hsla|oklch|oklab|color)\(/i.test(trimmed)
+  );
 }
 
 function tryMakeColor(input: {
