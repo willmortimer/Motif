@@ -40,11 +40,19 @@ class OpticalMeasureBody(BaseModel):
 
 
 class OpticalStudyBody(BaseModel):
+    """HTTP study body.
+
+    Accepts the frozen contract fields (``selector``, ``size``) while keeping
+    legacy ``designId`` so existing callers keep working during the patch.
+    """
+
     model_config = ConfigDict(extra="forbid")
     projectRoot: str = Field(min_length=1)
-    designId: str = Field(min_length=1)
+    designId: str | None = Field(default=None, min_length=1)
+    selector: str | None = Field(default=None, min_length=1)
     parameter: str = Field(min_length=1)
     stops: list[float | int] | None = None
+    size: int | None = Field(default=None, gt=0)
 
 
 def build_optical_router() -> APIRouter:
@@ -90,7 +98,7 @@ def build_optical_router() -> APIRouter:
             request.app.state.allowlist,
         )
         root = resolve_project_root(body.projectRoot)
-        selector = selector_for_design(body.designId)
+        selector, design_id = _resolve_study_target(body)
         stops: list[Any] = (
             list(body.stops) if body.stops is not None else default_size_stops()
         )
@@ -98,14 +106,16 @@ def build_optical_router() -> APIRouter:
             root,
             selector=selector,
             parameter=body.parameter,
+            size=body.size,
             project_id=root.name or "project",
         )
         study = run_optical_study(
             root,
-            design_id=body.designId,
+            design_id=design_id,
             parameter=body.parameter,
             stops=stops,
             render=render,
+            selector=selector,
         )
         payload = study.model_dump(mode="json")
         payload["operation"] = "optical.study"
@@ -113,6 +123,29 @@ def build_optical_router() -> APIRouter:
         return payload
 
     return router
+
+
+def _resolve_study_target(body: OpticalStudyBody) -> tuple[str, str]:
+    """Prefer an explicit ``selector``; fall back to legacy ``designId``."""
+    if body.selector is not None and body.selector.strip() != "":
+        selector = body.selector.strip()
+        if "/" not in selector:
+            raise PersistenceError(
+                "selector must be design/variant",
+                "invalid_request",
+            )
+        design_id = (
+            body.designId.strip()
+            if body.designId is not None and body.designId.strip() != ""
+            else selector.split("/", 1)[0]
+        )
+        return selector, design_id
+    if body.designId is None or body.designId.strip() == "":
+        raise PersistenceError(
+            "selector or designId is required",
+            "invalid_request",
+        )
+    return selector_for_design(body.designId), body.designId.strip()
 
 
 def _stored_bytes_to_rgba(data: bytes) -> np.ndarray:

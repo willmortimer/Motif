@@ -1,8 +1,7 @@
-"""Load a simple YAML reference pack and register existing files.
+"""Load a YAML reference pack and register listed files.
 
-No PyYAML dependency: only the small subset Motif packs use
-(id / identity / brief / references list with id, file, role, importance,
-preserve). Relationships between images are never inferred.
+Uses ``yaml.safe_load``. Pack load fails closed when a listed file is missing.
+Relationships between images are never inferred.
 """
 
 from __future__ import annotations
@@ -10,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import yaml
 from pydantic import ValidationError
 
 from motif_server.contracts.models import ReferencePack, ReferencePackEntry
@@ -25,9 +25,9 @@ def load_reference_pack(
     project_root: Path | str,
     pack_path: Path | str,
 ) -> dict[str, Any]:
-    """Parse a pack YAML inside the project and register each file that exists.
+    """Parse a pack YAML inside the project and register each listed file.
 
-    Missing files are skipped. Registered rows are always ``kind=original``.
+    Missing files fail the load. Registered rows are always ``kind=original``.
     """
     root = resolve_project_root(project_root)
     path = _resolve_pack_path(root, pack_path)
@@ -63,8 +63,6 @@ def load_reference_pack(
     registered: list[dict[str, Any]] = []
     for entry in pack.references:
         file_path = _resolve_pack_file(root, path.parent, entry.file)
-        if file_path is None:
-            continue
         try:
             data = file_path.read_bytes()
         except OSError as exc:
@@ -95,137 +93,69 @@ def load_reference_pack(
 
 
 def parse_reference_pack_yaml(text: str) -> dict[str, Any]:
-    """Parse the Motif reference-pack YAML subset into a plain dict."""
-    lines = text.splitlines()
-    data: dict[str, Any] = {"references": []}
-    i = 0
-    while i < len(lines):
-        raw = lines[i]
-        stripped = raw.strip()
-        i += 1
-        if not stripped or stripped.startswith("#"):
-            continue
-        indent = len(raw) - len(raw.lstrip(" "))
-        if indent != 0:
-            raise ReferenceError(
-                f"unexpected indentation in reference pack: {raw!r}",
-                "invalid_pack",
-            )
-        if stripped == "references:":
-            entries, i = _parse_references_list(lines, i)
-            data["references"] = entries
-            continue
-        key, value = _parse_key_value(stripped)
-        if key in {"id", "identity", "brief"}:
-            data[key] = value
-            continue
-        raise ReferenceError(f"unknown reference pack field {key!r}", "invalid_pack")
+    """Parse reference-pack YAML into a plain dict via ``yaml.safe_load``."""
+    try:
+        loaded = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ReferenceError(
+            f"reference pack YAML is invalid: {exc}",
+            "invalid_pack",
+        ) from exc
 
+    if not isinstance(loaded, dict):
+        raise ReferenceError("reference pack must be a mapping", "invalid_pack")
+
+    data: dict[str, Any] = {}
     for required in ("id", "identity", "brief"):
-        if required not in data or not isinstance(data[required], str) or data[required] == "":
+        value = loaded.get(required)
+        if not isinstance(value, str) or value.strip() == "":
             raise ReferenceError(
                 f"reference pack is missing {required}",
                 "invalid_pack",
             )
-    if not isinstance(data["references"], list):
+        data[required] = value.strip()
+
+    references_raw = loaded.get("references")
+    if references_raw is None:
+        data["references"] = []
+    elif not isinstance(references_raw, list):
         raise ReferenceError("references must be a list", "invalid_pack")
+    else:
+        data["references"] = [_normalize_entry(entry) for entry in references_raw]
+
+    unknown = set(loaded) - {"id", "identity", "brief", "references"}
+    if unknown:
+        key = sorted(unknown)[0]
+        raise ReferenceError(f"unknown reference pack field {key!r}", "invalid_pack")
+
     return data
 
 
-def _parse_references_list(lines: list[str], start: int) -> tuple[list[dict[str, Any]], int]:
-    entries: list[dict[str, Any]] = []
-    i = start
-    current: dict[str, Any] | None = None
-    while i < len(lines):
-        raw = lines[i]
-        stripped = raw.strip()
-        if not stripped or stripped.startswith("#"):
-            i += 1
-            continue
-        indent = len(raw) - len(raw.lstrip(" "))
-        if indent == 0:
-            break
-        if stripped.startswith("- "):
-            if current is not None:
-                entries.append(_finalize_entry(current))
-            current = {}
-            rest = stripped[2:].strip()
-            if rest:
-                key, value = _parse_key_value(rest)
-                _assign_entry_field(current, key, value)
-            i += 1
-            continue
-        if current is None:
-            raise ReferenceError("reference list item is missing '- '", "invalid_pack")
-        if indent >= 4 and stripped == "preserve:":
-            preserve, i = _parse_string_list(lines, i + 1, min_indent=6)
-            current["preserve"] = preserve
-            continue
-        if indent >= 2:
-            key, value = _parse_key_value(stripped)
-            _assign_entry_field(current, key, value)
-            i += 1
-            continue
-        raise ReferenceError(f"invalid reference pack line: {raw!r}", "invalid_pack")
-    if current is not None:
-        entries.append(_finalize_entry(current))
-    return entries, i
-
-
-def _parse_string_list(
-    lines: list[str], start: int, *, min_indent: int
-) -> tuple[list[str], int]:
-    values: list[str] = []
-    i = start
-    while i < len(lines):
-        raw = lines[i]
-        stripped = raw.strip()
-        if not stripped or stripped.startswith("#"):
-            i += 1
-            continue
-        indent = len(raw) - len(raw.lstrip(" "))
-        if indent < min_indent:
-            break
-        if not stripped.startswith("- "):
-            raise ReferenceError(f"expected list item, got {raw!r}", "invalid_pack")
-        values.append(_unquote(stripped[2:].strip()))
-        i += 1
-    return values, i
-
-
-def _finalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
+def _normalize_entry(entry: Any) -> dict[str, Any]:
+    if not isinstance(entry, dict):
+        raise ReferenceError("reference pack entry must be a mapping", "invalid_pack")
+    normalized: dict[str, Any] = {}
     for required in ("id", "file", "role", "importance"):
-        if required not in entry or not isinstance(entry[required], str) or entry[required] == "":
+        value = entry.get(required)
+        if not isinstance(value, str) or value.strip() == "":
             raise ReferenceError(
                 f"reference pack entry is missing {required}",
                 "invalid_pack",
             )
-    entry.setdefault("preserve", [])
-    if not isinstance(entry["preserve"], list):
+        normalized[required] = value.strip()
+
+    preserve = entry.get("preserve", [])
+    if preserve is None:
+        preserve = []
+    if not isinstance(preserve, list) or not all(isinstance(item, str) for item in preserve):
         raise ReferenceError("preserve must be a list of strings", "invalid_pack")
-    return entry
+    normalized["preserve"] = [item for item in preserve]
 
-
-def _assign_entry_field(entry: dict[str, Any], key: str, value: str) -> None:
-    if key not in {"id", "file", "role", "importance"}:
+    unknown = set(entry) - {"id", "file", "role", "importance", "preserve"}
+    if unknown:
+        key = sorted(unknown)[0]
         raise ReferenceError(f"unknown reference entry field {key!r}", "invalid_pack")
-    entry[key] = value
-
-
-def _parse_key_value(line: str) -> tuple[str, str]:
-    if ":" not in line:
-        raise ReferenceError(f"expected key: value, got {line!r}", "invalid_pack")
-    key, raw_value = line.split(":", 1)
-    key = key.strip()
-    if key == "":
-        raise ReferenceError(f"empty key in {line!r}", "invalid_pack")
-    return key, _unquote(raw_value.strip())
-
-
-def _unquote(value: str) -> str:
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
-        return value[1:-1]
-    return value
+    return normalized
 
 
 def _resolve_pack_path(root: Path, pack_path: Path | str) -> Path:
@@ -248,10 +178,15 @@ def _resolve_pack_path(root: Path, pack_path: Path | str) -> Path:
     return resolved
 
 
-def _resolve_pack_file(root: Path, pack_dir: Path, relative: str) -> Path | None:
+def _resolve_pack_file(root: Path, pack_dir: Path, relative: str) -> Path:
     raw = relative.strip()
-    if raw == "" or "://" in raw:
-        return None
+    if raw == "":
+        raise ReferenceError("reference pack entry file path is required", "invalid_pack")
+    if "://" in raw:
+        raise ReferenceError(
+            "reference file must be a local file path; URLs are not fetched",
+            "invalid_request",
+        )
     path = Path(raw)
     if not path.is_absolute():
         path = pack_dir / path
@@ -262,7 +197,10 @@ def _resolve_pack_file(root: Path, pack_dir: Path, relative: str) -> Path | None
             "invalid_path",
         )
     if not resolved.is_file():
-        return None
+        raise ReferenceError(
+            f"reference file was not found: {relative}",
+            "not_found",
+        )
     return resolved
 
 

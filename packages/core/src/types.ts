@@ -276,6 +276,14 @@ export interface MotifHostIntegrationConfig {
   aliases?: Record<string, string>;
 }
 
+/** Bounds for read-only host inventory discovery. */
+export interface MotifDiscoveryConfig {
+  /** Relative include roots or globs. Default: whole project root. */
+  include?: string[];
+  /** Skip files larger than this many bytes. Default: 2 MiB. */
+  maxFileBytes?: number;
+}
+
 export interface MotifConfig {
   designs?: string[];
   boards?: string[];
@@ -290,6 +298,7 @@ export interface MotifConfig {
   policies?: Record<string, MotifPolicyConfig>;
   exports?: Record<string, MotifExportRecipe>;
   hostIntegration?: MotifHostIntegrationConfig;
+  discovery?: MotifDiscoveryConfig;
 }
 
 /**

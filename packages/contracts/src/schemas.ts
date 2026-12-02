@@ -407,6 +407,57 @@ export const OpticalStudySchema = z
     designId: z.string(),
     parameter: z.string(),
     stops: z.array(OpticalStudyStopSchema),
+    selector: z.string().optional(),
+    contactSheetArtifactId: z.string().nullable().optional(),
+  })
+  .strict();
+
+export const OpticalStudyRequestSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    selector: z.string(),
+    parameter: z.string(),
+    stops: z.array(z.number()),
+    size: z.number().int().positive(),
+  })
+  .strict();
+
+export const ServiceHealthSchema = z
+  .object({
+    ok: z.literal(true),
+    projectRoot: z.string(),
+    runtimeVersion: z.string(),
+    protocolVersion: z.literal(1),
+    instanceId: z.string(),
+  })
+  .strict();
+
+export const ObservationResultSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    selector: z.string(),
+    kind: z.enum([
+      "artwork",
+      "construction",
+      "contours",
+      "actual-size",
+      "boundary-difference",
+      "evaluation-board",
+    ]),
+    width: z.number().int().positive(),
+    artifactSha256: z.string(),
+    revisionHash: z.string(),
+    measurements: z.array(OpticalMeasurementSchema),
+  })
+  .strict();
+
+export const StudyContactSheetSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    selector: z.string(),
+    parameter: z.string(),
+    contactSheetArtifactId: z.string(),
+    stops: z.array(OpticalStudyStopSchema),
   })
   .strict();
 
@@ -579,6 +630,10 @@ export const RuntimeManifestSchema = z
     python: z.string(),
     motifSvg: z.string(),
     gallery: z.string(),
+    nodeRoot: z.string(),
+    worker: z.string(),
+    sourceCommit: z.string(),
+    componentVersions: z.record(z.string(), z.string()),
   })
   .strict();
 
@@ -759,6 +814,10 @@ export type RelationshipHypothesisDocument = z.infer<typeof RelationshipHypothes
 export type OpticalMeasurement = z.infer<typeof OpticalMeasurementSchema>;
 export type OpticalReport = z.infer<typeof OpticalReportSchema>;
 export type OpticalStudy = z.infer<typeof OpticalStudySchema>;
+export type OpticalStudyRequest = z.infer<typeof OpticalStudyRequestSchema>;
+export type ServiceHealth = z.infer<typeof ServiceHealthSchema>;
+export type ObservationResult = z.infer<typeof ObservationResultSchema>;
+export type StudyContactSheet = z.infer<typeof StudyContactSheetSchema>;
 export type VisualComparison = z.infer<typeof VisualComparisonSchema>;
 export type ConstructionDraft = z.infer<typeof ConstructionDraftSchema>;
 export type WordmarkSpacing = z.infer<typeof WordmarkSpacingSchema>;

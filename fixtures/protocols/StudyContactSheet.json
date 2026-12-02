@@ -1,0 +1,18 @@
+{
+  "contract": "StudyContactSheet",
+  "expectedHash": "e4b739f811af589dc65456747b2c2fadca946d0aa95fba326bd2b3b85d201c13",
+  "payload": {
+    "schemaVersion": 1,
+    "selector": "mark/default",
+    "parameter": "stroke",
+    "contactSheetArtifactId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "stops": [
+      {
+        "parameter": "stroke",
+        "value": 8,
+        "artifactSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "measurements": []
+      }
+    ]
+  }
+}

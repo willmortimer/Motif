@@ -42,10 +42,9 @@ export interface ObserveViaSelectorArgs {
 }
 
 /**
- * Request observation generation for a selector + kind via the service.
- * When a render callback is unavailable the service returns
- * ``observation_render_required`` (or an 8x8 stub when MOTIF_OBSERVE_STUB=1).
- * Does not POST design.render from the MCP client.
+ * Request observation generation for a selector + kind via the service, then
+ * fetch the published PNG and return image content plus revision, measurements,
+ * and artifact id. Renders through the service's Node design.render path.
  */
 export async function observeViaSelector(args: ObserveViaSelectorArgs) {
   const selector = args.selector.trim();
@@ -98,23 +97,105 @@ export async function observeViaSelector(args: ObserveViaSelectorArgs) {
     typeof result.data === "object" &&
     !Array.isArray(result.data)
       ? (result.data as Record<string, unknown>)
-      : { result: result.data };
+      : null;
 
-  const code =
-    typeof data.code === "string" ? data.code : undefined;
-  const isError = data.ok === false;
-  return toolPayload(
-    {
-      selector,
-      kind: args.kind,
-      width: args.width,
-      ...data,
-      ...(code === "observation_render_required"
-        ? { code: "observation_render_required" }
-        : {}),
-    },
-    isError,
+  if (data === null || data.ok === false) {
+    return toolPayload(
+      {
+        ok: false,
+        code:
+          typeof data?.code === "string" ? data.code : "http_error",
+        error:
+          typeof data?.error === "string"
+            ? data.error
+            : "observation generate failed",
+        selector,
+        kind: args.kind,
+        width: args.width,
+        ...(data ?? {}),
+      },
+      true,
+    );
+  }
+
+  const artifactSha256 = readArtifactDigest(data);
+  const revisionHash =
+    typeof data.revisionHash === "string" ? data.revisionHash : undefined;
+  const measurements = Array.isArray(data.measurements)
+    ? data.measurements
+    : [];
+
+  if (artifactSha256 === null) {
+    return toolPayload(
+      {
+        ok: false,
+        code: "http_error",
+        error: "observation generate did not return artifactSha256",
+        selector,
+        kind: args.kind,
+        width: args.width,
+        ...data,
+      },
+      true,
+    );
+  }
+
+  const bytesResult = await fetchServiceBytes(
+    `/api/v1/artifacts/${encodeURIComponent(artifactSha256)}`,
   );
+  if (!bytesResult.ok) {
+    return toolPayload(
+      {
+        ok: false,
+        code: bytesResult.code,
+        error: bytesResult.error,
+        selector,
+        kind: args.kind,
+        width: args.width,
+        artifactSha256,
+        artifactId: artifactSha256,
+        revisionHash,
+        measurements,
+      },
+      true,
+    );
+  }
+
+  const payload: Record<string, unknown> = {
+    ok: true,
+    schemaVersion: data.schemaVersion ?? 1,
+    selector,
+    kind: args.kind,
+    width: args.width,
+    artifactSha256,
+    artifactId: artifactSha256,
+    revisionHash,
+    revision: revisionHash,
+    measurements,
+  };
+
+  if (isPngMediaType(bytesResult.mediaType) || isPngBytes(bytesResult.bytes)) {
+    return toolPayloadWithImage(payload, {
+      data: bytesToBase64(bytesResult.bytes),
+      mimeType: "image/png",
+    });
+  }
+
+  return toolPayload({
+    ...payload,
+    diagnostics: ["observation_not_png"],
+    mediaType: bytesResult.mediaType,
+  });
+}
+
+function readArtifactDigest(data: Record<string, unknown>): string | null {
+  if (typeof data.artifactSha256 === "string" && data.artifactSha256.length > 0) {
+    return data.artifactSha256;
+  }
+  if (typeof data.artifactId === "string" && data.artifactId.length > 0) {
+    return data.artifactId;
+  }
+  return null;
 }
 
 /**

@@ -1,3 +1,5 @@
+import Color from "colorjs.io";
+
 import { looksLikeCssColor } from "./css-color.ts";
 
 export const SEMANTIC_COLOR_ROLES = ["ink", "paper", "accent"] as const;
@@ -66,91 +68,75 @@ export interface OklchComponents {
 export function parseOklch(css: string): OklchComponents | null {
   const match = css
     .trim()
-    .match(/^oklch\(\s*([\d.]+)(?:%)?\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*\)$/i);
+    .match(/^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*\)$/i);
   if (!match) {
     return null;
   }
   const lRaw = Number.parseFloat(match[1]!);
-  const l = lRaw > 1 ? lRaw / 100 : lRaw;
+  const hasPercent = match[2] === "%";
+  const l = hasPercent ? lRaw / 100 : lRaw;
   return {
     l,
-    c: Number.parseFloat(match[2]!),
-    h: Number.parseFloat(match[3]!),
+    c: Number.parseFloat(match[3]!),
+    h: Number.parseFloat(match[4]!),
   };
 }
 
-export function formatOklch(components: OklchComponents): string {
-  const lPercent = (components.l * 100).toFixed(1);
-  return `oklch(${lPercent}% ${components.c.toFixed(3)} ${components.h.toFixed(1)})`;
+function oklchComponentsFromColor(color: Color): OklchComponents {
+  const mapped = color.clone().toGamut({ space: "srgb" });
+  const [l, c, h] = mapped.to("oklch").coords;
+  return {
+    l: l ?? 0,
+    c: c ?? 0,
+    h: h ?? 0,
+  };
 }
 
-/** Parse hex (#rgb / #rrggbb) to approximate OKLCH via browser color parsing when available. */
-export function hexToOklch(hex: string): OklchComponents {
-  if (typeof document === "undefined") {
-    return { l: 0.5, c: 0.05, h: 250 };
+/** Parse any CSS color token into gamut-mapped OKLCH components. */
+export function cssToOklch(css: string): OklchComponents {
+  try {
+    return oklchComponentsFromColor(new Color(css.trim()));
+  } catch {
+    return { l: 0.5, c: 0.05, h: 200 };
   }
-  const probe = document.createElement("span");
-  probe.style.color = hex;
-  document.body.append(probe);
-  const computed = getComputedStyle(probe).color;
-  probe.remove();
+}
 
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    return { l: 0.5, c: 0.05, h: 250 };
-  }
-  ctx.fillStyle = computed || hex;
-  ctx.fillRect(0, 0, 1, 1);
-  const pixels = ctx.getImageData(0, 0, 1, 1).data;
-  const rl = (pixels[0] ?? 0) / 255;
-  const gl = (pixels[1] ?? 0) / 255;
-  const bl = (pixels[2] ?? 0) / 255;
-  const l =
-    0.2126 * rl ** 2.2 + 0.7152 * gl ** 2.2 + 0.0722 * bl ** 2.2;
-  return { l: Math.sqrt(l), c: 0.08, h: 200 };
+export function formatOklch(components: OklchComponents): string {
+  const color = new Color("oklch", [components.l, components.c, components.h]);
+  const mapped = oklchComponentsFromColor(color);
+  const lPercent = (mapped.l * 100).toFixed(1);
+  return `oklch(${lPercent}% ${mapped.c.toFixed(3)} ${mapped.h.toFixed(1)})`;
 }
 
 export function adjustOklch(
   base: OklchComponents,
   delta: Partial<OklchComponents>,
 ): OklchComponents {
-  return {
+  const adjusted = {
     l: Math.min(1, Math.max(0, base.l + (delta.l ?? 0))),
     c: Math.max(0, base.c + (delta.c ?? 0)),
     h: (base.h + (delta.h ?? 0) + 360) % 360,
   };
-}
-
-function srgbChannel(value: number): number {
-  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  const color = new Color("oklch", [adjusted.l, adjusted.c, adjusted.h]);
+  return oklchComponentsFromColor(color);
 }
 
 export function relativeLuminanceFromHex(hex: string): number {
-  const normalized = hex.replace("#", "").trim();
-  const full =
-    normalized.length === 3
-      ? normalized
-          .split("")
-          .map((ch) => ch + ch)
-          .join("")
-      : normalized.padStart(6, "0").slice(0, 6);
-  const r = Number.parseInt(full.slice(0, 2), 16) / 255;
-  const g = Number.parseInt(full.slice(2, 4), 16) / 255;
-  const b = Number.parseInt(full.slice(4, 6), 16) / 255;
-  const R = srgbChannel(r);
-  const G = srgbChannel(g);
-  const B = srgbChannel(b);
-  return 0.2126 * R + 0.7152 * G + 0.0722 * B;
+  try {
+    return new Color(hex.trim()).to("srgb").luminance;
+  } catch {
+    return 0;
+  }
 }
 
 export function contrastRatio(foreground: string, background: string): number {
-  const l1 = relativeLuminanceFromHex(foreground);
-  const l2 = relativeLuminanceFromHex(background);
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return (lighter + 0.05) / (darker + 0.05);
+  try {
+    const fg = new Color(foreground.trim());
+    const bg = new Color(background.trim());
+    return fg.contrast(bg, "WCAG21");
+  } catch {
+    return 1;
+  }
 }
 
 export function contrastNote(ink: string, paper: string): string {
@@ -183,20 +169,13 @@ export function buildDtcg202510Export(
 }
 
 function colorToken(name: string, css: string): Record<string, unknown> {
-  const oklch = parseOklch(css);
-  if (oklch) {
-    return {
-      $type: "color",
-      $value: {
-        colorSpace: "oklch",
-        components: [oklch.l, oklch.c, oklch.h],
-      },
-      $description: `Semantic ${name} role`,
-    };
-  }
+  const oklch = parseOklch(css) ?? cssToOklch(css);
   return {
     $type: "color",
-    $value: css,
+    $value: {
+      colorSpace: "oklch",
+      components: [oklch.l, oklch.c, oklch.h],
+    },
     $description: `Semantic ${name} role`,
   };
 }

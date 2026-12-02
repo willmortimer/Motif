@@ -1,17 +1,21 @@
-import { deflateSync, inflateSync } from "node:zlib";
-import { readFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 import type { DiscoveryReport, PaletteColor } from "@motif/contracts";
+import type { MotifConfig, MotifDiscoveryConfig } from "@motif/core";
 import Color from "colorjs.io";
 import postcss from "postcss";
+import sharp from "sharp";
 import { glob } from "tinyglobby";
 
 const SCHEMA_VERSION = 1 as const;
+const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024;
 const HARD_IGNORE = [
   "**/node_modules/**",
   "**/target/**",
   "**/.git/**",
+  "**/.motif/**",
 ] as const;
 
 const ASSET_EXTENSIONS = new Set([
@@ -33,12 +37,19 @@ const SKIPPED_JSON_BASENAMES = new Set([
 
 const OPAQUE_ALPHA = 250;
 const MAX_DOMINANT = 12;
+const OKLCH_L_STEP = 0.02;
+const OKLCH_C_STEP = 0.02;
+const OKLCH_H_STEP = 5;
 
 export type DiscoverMode = "all" | "assets" | "tokens";
 
 export interface DiscoverOptions {
   readonly root: string;
   readonly mode?: DiscoverMode;
+  /** Walk bounds; overrides `config.discovery` when both are set. */
+  readonly discovery?: MotifDiscoveryConfig;
+  /** Optional Motif config — `discovery` is read when `discovery` is omitted. */
+  readonly config?: Pick<MotifConfig, "discovery"> | MotifConfig;
 }
 
 /**
@@ -49,7 +60,8 @@ export async function discoverInventory(
 ): Promise<DiscoveryReport> {
   const projectRoot = path.resolve(options.root);
   const mode = options.mode ?? "all";
-  const files = await listCandidateFiles(projectRoot);
+  const discovery = resolveDiscoveryConfig(options);
+  const files = await listCandidateFiles(projectRoot, discovery);
 
   const assets: string[] = [];
   const colors: PaletteColor[] = [];
@@ -115,7 +127,8 @@ export async function inspectPalette(root: string): Promise<PaletteColor[]> {
 }
 
 /**
- * Extract dominant opaque colors from a PNG. Results are kind `observed`.
+ * Extract dominant opaque colors from a PNG via Sharp + OKLCH clustering.
+ * Results are kind `observed`. JPEG/WebP stay inventory-only.
  */
 export async function extractPaletteFromImage(
   imagePath: string,
@@ -128,103 +141,222 @@ export async function extractPaletteFromImage(
     );
   }
 
-  const bytes = await readFile(absolutePath);
-  const { width, height, rgba } = decodePngRgba(bytes);
-  const counts = new Map<string, { count: number; original: string }>();
+  const { data, info } = await sharp(absolutePath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
 
-  for (let i = 0; i < width * height; i += 1) {
-    const offset = i * 4;
-    const r = rgba[offset]!;
-    const g = rgba[offset + 1]!;
-    const b = rgba[offset + 2]!;
-    const a = rgba[offset + 3]!;
+  if (info.channels < 3) {
+    throw new Error("PNG palette extract requires at least RGB channels");
+  }
+
+  const bins = new Map<
+    string,
+    { count: number; r: number; g: number; b: number }
+  >();
+
+  const stride = info.channels;
+  const pixelCount = info.width * info.height;
+  for (let i = 0; i < pixelCount; i += 1) {
+    const offset = i * stride;
+    const r = data[offset]!;
+    const g = data[offset + 1]!;
+    const b = data[offset + 2]!;
+    const a = stride >= 4 ? data[offset + 3]! : 255;
     if (a < OPAQUE_ALPHA) {
       continue;
     }
-    const original = formatRgbCss(r, g, b);
-    const key = `${r},${g},${b}`;
-    const existing = counts.get(key);
+
+    let oklch: { l: number; c: number; h: number };
+    try {
+      const color = new Color("srgb", [r / 255, g / 255, b / 255]);
+      const coords = color.to("oklch").coords;
+      oklch = {
+        l: coords[0] ?? 0,
+        c: coords[1] ?? 0,
+        h: Number.isFinite(coords[2]) ? (coords[2] as number) : 0,
+      };
+    } catch {
+      continue;
+    }
+
+    const key = quantizeOklchKey(oklch.l, oklch.c, oklch.h);
+    const existing = bins.get(key);
     if (existing) {
       existing.count += 1;
+      existing.r += r;
+      existing.g += g;
+      existing.b += b;
     } else {
-      counts.set(key, { count: 1, original });
+      bins.set(key, { count: 1, r, g, b });
     }
   }
 
-  const ranked = [...counts.entries()]
+  const ranked = [...bins.values()]
     .sort((left, right) => {
-      const byCount = right[1].count - left[1].count;
+      const byCount = right.count - left.count;
       if (byCount !== 0) {
         return byCount;
       }
-      return left[1].original.localeCompare(right[1].original);
+      const leftOriginal = formatRgbCss(
+        Math.round(left.r / left.count),
+        Math.round(left.g / left.count),
+        Math.round(left.b / left.count),
+      );
+      const rightOriginal = formatRgbCss(
+        Math.round(right.r / right.count),
+        Math.round(right.g / right.count),
+        Math.round(right.b / right.count),
+      );
+      return leftOriginal.localeCompare(rightOriginal);
     })
     .slice(0, MAX_DOMINANT);
 
   const provenanceBase = toPosix(absolutePath);
-  return ranked.map((entry, index) => {
-    const original = entry[1].original;
-    return makeColor({
+  return ranked.flatMap((entry, index) => {
+    const original = formatRgbCss(
+      Math.round(entry.r / entry.count),
+      Math.round(entry.g / entry.count),
+      Math.round(entry.b / entry.count),
+    );
+    const color = tryMakeColor({
       kind: "observed",
       name: `dominant-${index + 1}`,
       original,
       provenance: `${provenanceBase}#dominant-${index + 1}`,
     });
+    return color === undefined ? [] : [color];
   });
 }
 
-async function listCandidateFiles(projectRoot: string): Promise<string[]> {
-  const gitignoreIgnores = await loadGitignoreIgnores(projectRoot);
-  const matches = await glob(
-    ["**/*.{svg,png,jpg,jpeg,webp,css,json}", "**/*.colorset/Contents.json"],
-    {
-      cwd: projectRoot,
-      absolute: false,
-      onlyFiles: true,
-      dot: true,
-      ignore: [...HARD_IGNORE, ...gitignoreIgnores],
-    },
-  );
+function resolveDiscoveryConfig(options: DiscoverOptions): MotifDiscoveryConfig {
+  return options.discovery ?? options.config?.discovery ?? {};
+}
 
-  return matches
+async function listCandidateFiles(
+  projectRoot: string,
+  discovery: MotifDiscoveryConfig,
+): Promise<string[]> {
+  const maxFileBytes = discovery.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
+  const patterns = buildGlobPatterns(discovery.include);
+  const matches = await glob(patterns, {
+    cwd: projectRoot,
+    absolute: false,
+    onlyFiles: true,
+    dot: true,
+    ignore: [...HARD_IGNORE],
+  });
+
+  const posixMatches = matches
     .map((entry) => toPosix(entry))
     .filter((relativePath) => !isEnvPath(relativePath))
-    .filter((relativePath) => !isHardSkippedSegment(relativePath))
+    .filter((relativePath) => !isHardSkippedSegment(relativePath));
+
+  const sized: string[] = [];
+  for (const relativePath of posixMatches) {
+    try {
+      const fileStat = await stat(path.join(projectRoot, relativePath));
+      if (!fileStat.isFile() || fileStat.size > maxFileBytes) {
+        continue;
+      }
+      sized.push(relativePath);
+    } catch {
+      continue;
+    }
+  }
+
+  const ignored = await gitIgnoredPaths(projectRoot, sized);
+  return sized
+    .filter((relativePath) => !ignored.has(relativePath))
     .sort((a, b) => a.localeCompare(b));
 }
 
-async function loadGitignoreIgnores(projectRoot: string): Promise<string[]> {
-  const gitignorePath = path.join(projectRoot, ".gitignore");
-  let raw: string;
-  try {
-    raw = await readFile(gitignorePath, "utf8");
-  } catch {
-    return [];
-  }
+function buildGlobPatterns(include: string[] | undefined): string[] {
+  const roots =
+    include !== undefined && include.length > 0
+      ? include.map((entry) => entry.trim()).filter((entry) => entry.length > 0)
+      : ["."];
 
-  const ignores: string[] = [];
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (
-      trimmed.length === 0 ||
-      trimmed.startsWith("#") ||
-      trimmed.startsWith("!")
-    ) {
+  const patterns: string[] = [];
+  for (const root of roots) {
+    const normalized = root.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (normalized === "" || normalized === ".") {
+      patterns.push("**/*.{svg,png,jpg,jpeg,webp,css,json}");
+      patterns.push("**/*.colorset/Contents.json");
       continue;
     }
-    const pattern = trimmed.replace(/^\//, "");
-    if (pattern.endsWith("/")) {
-      ignores.push(`**/${pattern}**`);
-      ignores.push(`${pattern}**`);
-    } else if (pattern.includes("/")) {
-      ignores.push(pattern);
-      ignores.push(`**/${pattern}`);
-    } else {
-      ignores.push(`**/${pattern}`);
-      ignores.push(`**/${pattern}/**`);
+    const trimmed = normalized.replace(/\/+$/, "");
+    if (trimmed.includes("*") || trimmed.includes("?")) {
+      patterns.push(trimmed);
+      continue;
     }
+    patterns.push(`${trimmed}/**/*.{svg,png,jpg,jpeg,webp,css,json}`);
+    patterns.push(`${trimmed}/**/*.colorset/Contents.json`);
   }
-  return ignores;
+  return patterns;
+}
+
+/**
+ * Ask git which paths are ignored. Negation and nested rules are git's job.
+ * When the tree is not a git work tree, nothing is treated as git-ignored.
+ */
+async function gitIgnoredPaths(
+  projectRoot: string,
+  relativePaths: string[],
+): Promise<Set<string>> {
+  const ignored = new Set<string>();
+  if (relativePaths.length === 0) {
+    return ignored;
+  }
+
+  try {
+    const stdout = await runGitCheckIgnore(projectRoot, relativePaths);
+    for (const entry of stdout.split("\0")) {
+      if (entry.length > 0) {
+        ignored.add(toPosix(entry));
+      }
+    }
+  } catch {
+    // Not a git repo / git unavailable: hard ignores already applied.
+  }
+
+  return ignored;
+}
+
+function runGitCheckIgnore(
+  projectRoot: string,
+  relativePaths: string[],
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      "git",
+      ["-C", projectRoot, "check-ignore", "--stdin", "-z"],
+      { stdio: ["pipe", "pipe", "pipe"] },
+    );
+    const chunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => {
+      chunks.push(chunk);
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      errChunks.push(chunk);
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      const stdout = Buffer.concat(chunks).toString("utf8");
+      // 0 = some ignored, 1 = none ignored; both are success for filtering.
+      if (code === 0 || code === 1) {
+        resolve(stdout);
+        return;
+      }
+      reject(
+        new Error(
+          `git check-ignore failed (${code ?? "unknown"}): ${Buffer.concat(errChunks).toString("utf8")}`,
+        ),
+      );
+    });
+    child.stdin.end(Buffer.from(`${relativePaths.join("\0")}\0`));
+  });
 }
 
 function isEnvPath(relativePath: string): boolean {
@@ -243,7 +375,8 @@ function isHardSkippedSegment(relativePath: string): boolean {
       (segment) =>
         segment === "node_modules" ||
         segment === "target" ||
-        segment === ".git",
+        segment === ".git" ||
+        segment === ".motif",
     );
 }
 
@@ -266,7 +399,12 @@ async function extractCssCustomProperties(
 ): Promise<PaletteColor[]> {
   const css = await readFile(absolutePath, "utf8");
   const root = postcss.parse(css, { from: absolutePath });
-  const colors: PaletteColor[] = [];
+  const declarations: Array<{
+    prop: string;
+    value: string;
+    line: number | undefined;
+  }> = [];
+  const vars = new Map<string, string>();
 
   root.walkDecls((decl) => {
     if (!decl.prop.startsWith("--")) {
@@ -276,23 +414,66 @@ async function extractCssCustomProperties(
     if (original.length === 0) {
       return;
     }
-    const line = decl.source?.start?.line;
-    const posix = toPosix(relativePath);
-    const provenance =
-      line === undefined
-        ? `${posix}:${decl.prop}`
-        : `${posix}:${line}:${decl.prop}`;
-    colors.push(
-      makeColor({
-        kind: "source",
-        name: decl.prop.slice(2) || decl.prop,
-        original,
-        provenance,
-      }),
-    );
+    vars.set(decl.prop, original);
+    declarations.push({
+      prop: decl.prop,
+      value: original,
+      line: decl.source?.start?.line,
+    });
   });
 
+  const colors: PaletteColor[] = [];
+  const posix = toPosix(relativePath);
+
+  for (const decl of declarations) {
+    const resolved = resolveCssVarValue(decl.value, vars);
+    if (resolved === undefined || !isCssColorValue(resolved)) {
+      continue;
+    }
+    const provenance =
+      decl.line === undefined
+        ? `${posix}:${decl.prop}`
+        : `${posix}:${decl.line}:${decl.prop}`;
+    const color = tryMakeColor({
+      kind: "source",
+      name: decl.prop.slice(2) || decl.prop,
+      original: isCssColorValue(decl.value) ? decl.value : resolved,
+      provenance,
+    });
+    if (color !== undefined) {
+      colors.push(color);
+    }
+  }
+
   return colors;
+}
+
+function resolveCssVarValue(
+  value: string,
+  vars: Map<string, string>,
+  seen: Set<string> = new Set(),
+): string | undefined {
+  const trimmed = value.trim();
+  const match = /^var\(\s*(--[\w-]+)\s*(?:,\s*((?:.|\s)+))?\)\s*$/i.exec(
+    trimmed,
+  );
+  if (match === null) {
+    return trimmed;
+  }
+  const name = match[1]!;
+  if (seen.has(name)) {
+    return undefined;
+  }
+  seen.add(name);
+  const next = vars.get(name);
+  if (next !== undefined) {
+    return resolveCssVarValue(next, vars, seen);
+  }
+  const fallback = match[2]?.trim();
+  if (fallback !== undefined && fallback.length > 0) {
+    return resolveCssVarValue(fallback, vars, seen);
+  }
+  return undefined;
 }
 
 async function extractColorset(
@@ -327,14 +508,13 @@ async function extractColorset(
     if (original === undefined) {
       continue;
     }
-    return [
-      makeColor({
-        kind: "source",
-        name,
-        original,
-        provenance: `${posix}:${name}`,
-      }),
-    ];
+    const color = tryMakeColor({
+      kind: "source",
+      name,
+      original,
+      provenance: `${posix}:${name}`,
+    });
+    return color === undefined ? [] : [color];
   }
   return [];
 }
@@ -392,14 +572,15 @@ async function extractJsonTokens(
   const posix = toPosix(relativePath);
 
   walkJsonTokens(parsed, "", (tokenPath, original) => {
-    colors.push(
-      makeColor({
-        kind: "source",
-        name: tokenPath || path.basename(relativePath, ".json"),
-        original,
-        provenance: `${posix}:${tokenPath || "$"}`,
-      }),
-    );
+    const color = tryMakeColor({
+      kind: "source",
+      name: tokenPath || path.basename(relativePath, ".json"),
+      original,
+      provenance: `${posix}:${tokenPath || "$"}`,
+    });
+    if (color !== undefined) {
+      colors.push(color);
+    }
   });
 
   return colors;
@@ -444,30 +625,52 @@ function walkJsonTokens(
   }
 }
 
-function makeColor(input: {
+function tryMakeColor(input: {
   kind: PaletteColor["kind"];
   name: string;
   original: string;
   provenance: string;
-}): PaletteColor {
+}): PaletteColor | undefined {
+  const normalized = tryNormalizeColorText(input.original);
+  if (normalized === undefined) {
+    return undefined;
+  }
   return {
     schemaVersion: SCHEMA_VERSION,
     kind: input.kind,
     name: input.name,
     original: input.original,
-    normalized: normalizeColorText(input.original),
+    normalized,
     provenance: input.provenance,
   };
 }
 
-function normalizeColorText(original: string): string {
+function isCssColorValue(value: string): boolean {
+  return tryNormalizeColorText(value) !== undefined;
+}
+
+function tryNormalizeColorText(original: string): string | undefined {
   const trimmed = original.trim();
-  try {
-    const color = new Color(trimmed);
-    return color.toString();
-  } catch {
-    return trimmed;
+  if (trimmed.length === 0) {
+    return undefined;
   }
+  // Unresolved CSS aliases are not colors.
+  if (/^var\(/i.test(trimmed)) {
+    return undefined;
+  }
+  try {
+    return new Color(trimmed).toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function quantizeOklchKey(l: number, c: number, h: number): string {
+  const lq = Math.round(l / OKLCH_L_STEP) * OKLCH_L_STEP;
+  const cq = Math.round(c / OKLCH_C_STEP) * OKLCH_C_STEP;
+  const hue = ((h % 360) + 360) % 360;
+  const hq = Math.round(hue / OKLCH_H_STEP) * OKLCH_H_STEP;
+  return `${lq.toFixed(4)},${cq.toFixed(4)},${hq.toFixed(1)}`;
 }
 
 function formatRgbCss(r: number, g: number, b: number): string {
@@ -492,184 +695,4 @@ function toPosix(value: string): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Decode an 8-bit RGB/RGBA PNG into interleaved RGBA bytes. */
-export function decodePngRgba(bytes: Uint8Array): {
-  width: number;
-  height: number;
-  rgba: Uint8Array;
-} {
-  if (bytes.length < 8 || !hasPngSignature(bytes)) {
-    throw new Error("Not a PNG file");
-  }
-
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let bitDepth = 0;
-  let colorType = -1;
-  const compressed: Buffer[] = [];
-
-  while (offset + 8 <= bytes.length) {
-    const length = readUint32(bytes, offset);
-    const type = String.fromCharCode(
-      bytes[offset + 4]!,
-      bytes[offset + 5]!,
-      bytes[offset + 6]!,
-      bytes[offset + 7]!,
-    );
-    const dataStart = offset + 8;
-    const dataEnd = dataStart + length;
-    if (dataEnd + 4 > bytes.length) {
-      throw new Error("Truncated PNG chunk");
-    }
-    const data = bytes.subarray(dataStart, dataEnd);
-
-    if (type === "IHDR") {
-      width = readUint32(data, 0);
-      height = readUint32(data, 4);
-      bitDepth = data[8]!;
-      colorType = data[9]!;
-    } else if (type === "IDAT") {
-      compressed.push(Buffer.from(data));
-    } else if (type === "IEND") {
-      break;
-    }
-
-    offset = dataEnd + 4;
-  }
-
-  if (width <= 0 || height <= 0) {
-    throw new Error("PNG missing IHDR");
-  }
-  if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6)) {
-    throw new Error(
-      `Unsupported PNG format (bitDepth=${bitDepth}, colorType=${colorType}); expected 8-bit RGB or RGBA`,
-    );
-  }
-
-  const inflated = inflateSync(Buffer.concat(compressed));
-  const channels = colorType === 6 ? 4 : 3;
-  const rgba = new Uint8Array(width * height * 4);
-  let src = 0;
-  let dst = 0;
-
-  for (let y = 0; y < height; y += 1) {
-    const filter = inflated[src]!;
-    src += 1;
-    if (filter !== 0) {
-      throw new Error(`Unsupported PNG filter method ${filter}`);
-    }
-    for (let x = 0; x < width; x += 1) {
-      rgba[dst] = inflated[src]!;
-      rgba[dst + 1] = inflated[src + 1]!;
-      rgba[dst + 2] = inflated[src + 2]!;
-      rgba[dst + 3] = channels === 4 ? inflated[src + 3]! : 255;
-      src += channels;
-      dst += 4;
-    }
-  }
-
-  return { width, height, rgba };
-}
-
-function hasPngSignature(bytes: Uint8Array): boolean {
-  return (
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  );
-}
-
-function readUint32(bytes: Uint8Array, offset: number): number {
-  return (
-    ((bytes[offset]! << 24) |
-      (bytes[offset + 1]! << 16) |
-      (bytes[offset + 2]! << 8) |
-      bytes[offset + 3]!) >>>
-    0
-  );
-}
-
-/** Build a filter-None RGB/RGBA PNG for tests. */
-export function encodeSolidPng(options: {
-  width: number;
-  height: number;
-  r: number;
-  g: number;
-  b: number;
-  a?: number;
-}): Uint8Array {
-  const { width, height, r, g, b } = options;
-  const a = options.a ?? 255;
-  const colorType = a === 255 ? 2 : 6;
-  const channels = colorType === 6 ? 4 : 3;
-  const raw = Buffer.alloc((width * channels + 1) * height);
-  let offset = 0;
-  for (let y = 0; y < height; y += 1) {
-    raw[offset] = 0;
-    offset += 1;
-    for (let x = 0; x < width; x += 1) {
-      raw[offset] = r;
-      raw[offset + 1] = g;
-      raw[offset + 2] = b;
-      if (channels === 4) {
-        raw[offset + 3] = a;
-      }
-      offset += channels;
-    }
-  }
-
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = colorType;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const idat = deflateSync(raw);
-
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", idat),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
-function pngChunk(type: string, data: Buffer): Buffer {
-  const typeBytes = Buffer.from(type, "ascii");
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(Buffer.concat([typeBytes, data])), 0);
-  return Buffer.concat([length, typeBytes, data, crc]);
-}
-
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buf: Buffer): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i += 1) {
-    c = CRC_TABLE[(c ^ buf[i]!) & 0xff]! ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
 }

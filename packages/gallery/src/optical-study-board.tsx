@@ -53,20 +53,27 @@ export function OpticalStudyBoard({
       setError("Choose a design.");
       return;
     }
+    const variantId = selectedDesign?.variants[0]?.id;
+    if (!variantId) {
+      setError("Choose a design with a variant.");
+      return;
+    }
     const stops = parseStops(stopsText);
     if (stops.length === 0) {
       setError("Enter at least one numeric stop.");
       return;
     }
+    const selector = buildSelector(designId, variantId);
     setLoading(true);
     setError(null);
     setStudy(null);
     try {
       const response = await runOpticalStudy({
         projectRoot,
-        designId,
+        selector,
         parameter: parameter.trim() || "size",
         stops,
+        size: selectedDesign?.canvas.width ?? 256,
       });
       setStudy(response);
     } catch (runError) {
@@ -158,25 +165,31 @@ function StudyResults({
   study: OpticalStudyResponse;
   parameter: string;
 }) {
+  const contactSheetId =
+    study.contactSheetArtifactId !== undefined &&
+    study.contactSheetArtifactId !== null &&
+    study.contactSheetArtifactId.trim() !== ""
+      ? study.contactSheetArtifactId
+      : null;
+
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {study.stops.map((stop) => (
-          <figure
-            key={`${stop.value}-${stop.artifactSha256}`}
-            className="m-0 overflow-hidden rounded-[10px] border border-line bg-ink-raised"
-          >
-            <img
-              src={artifactUrl(stop.artifactSha256)}
-              alt={`${parameter}=${String(stop.value)}`}
-              className="block w-full bg-[repeating-conic-gradient(#80808022_0%_25%,transparent_0%_50%)] bg-size-[12px_12px]"
-            />
-            <figcaption className="border-t border-line px-2 py-1 font-mono text-[0.68rem] text-paper-muted">
-              {parameter}={String(stop.value)}
-            </figcaption>
-          </figure>
-        ))}
-      </div>
+      {contactSheetId ? (
+        <figure className="m-0 overflow-x-auto rounded-[10px] border border-line bg-ink-raised">
+          <img
+            src={artifactUrl(contactSheetId)}
+            alt={`${parameter} study contact sheet`}
+            className="block max-w-full bg-[repeating-conic-gradient(#80808022_0%_25%,transparent_0%_50%)] bg-size-[12px_12px]"
+          />
+          <figcaption className="border-t border-line px-2 py-1 font-mono text-[0.68rem] text-paper-muted">
+            contact sheet · {contactSheetId.slice(0, 12)}…
+          </figcaption>
+        </figure>
+      ) : (
+        <p className="m-0 text-[0.8125rem] text-paper-muted">
+          No published contact sheet (one or more stops were not PNG).
+        </p>
+      )}
 
       <div className="overflow-x-auto rounded-[10px] border border-line">
         <table className="w-full border-collapse text-left text-[0.78rem]">

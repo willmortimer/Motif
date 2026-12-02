@@ -455,6 +455,49 @@ class OpticalStudy(_StrictModel):
     designId: str
     parameter: str
     stops: list[OpticalStudyStop]
+    selector: str | None = None
+    contactSheetArtifactId: str | None = None
+
+
+class OpticalStudyRequest(_StrictModel):
+    schemaVersion: SchemaVersion
+    selector: str
+    parameter: str
+    stops: list[float]
+    size: int = Field(gt=0)
+
+
+class ServiceHealth(_StrictModel):
+    ok: Literal[True]
+    projectRoot: str
+    runtimeVersion: str
+    protocolVersion: Literal[1]
+    instanceId: str
+
+
+class ObservationResult(_StrictModel):
+    schemaVersion: SchemaVersion
+    selector: str
+    kind: Literal[
+        "artwork",
+        "construction",
+        "contours",
+        "actual-size",
+        "boundary-difference",
+        "evaluation-board",
+    ]
+    width: int = Field(gt=0)
+    artifactSha256: str
+    revisionHash: str
+    measurements: list[OpticalMeasurement]
+
+
+class StudyContactSheet(_StrictModel):
+    schemaVersion: SchemaVersion
+    selector: str
+    parameter: str
+    contactSheetArtifactId: str
+    stops: list[OpticalStudyStop]
 
 
 class VisualMetrics(_StrictModel):
@@ -551,6 +594,10 @@ class RuntimeManifest(_StrictModel):
     python: str
     motifSvg: str
     gallery: str
+    nodeRoot: str
+    worker: str
+    sourceCommit: str
+    componentVersions: dict[str, str]
 
 
 class ReferenceRecord(_StrictModel):

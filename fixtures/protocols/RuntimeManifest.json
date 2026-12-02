@@ -1,11 +1,18 @@
 {
   "contract": "RuntimeManifest",
-  "expectedHash": "920cbbb584e32f9a136880f263c8d420153b254e3f5da6a9ace68432e22f88db",
+  "expectedHash": "de7f42397b84d35ae39a80035577e49b676a7fcdb0d7a0c75c0ff776a19a7580",
   "payload": {
     "schemaVersion": 1,
-    "version": "0.4.1",
-    "python": "python/bin/python",
+    "version": "0.4.2",
+    "python": "python/.venv/bin/python",
     "motifSvg": "bin/motif-svg",
-    "gallery": "gallery"
+    "gallery": "gallery",
+    "nodeRoot": "node",
+    "worker": "node/packages/service/bin/worker.mjs",
+    "sourceCommit": "9b00d4fca2d38a8287ac5e0b2304ad4bfcb3e3b3",
+    "componentVersions": {
+      "node": "24",
+      "python": "3.14"
+    }
   }
 }

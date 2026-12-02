@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "milestone": "v0.4.2",
+  "testedBase": "9b00d4fca2d38a8287ac5e0b2304ad4bfcb3e3b3",
+  "releaseCommit": "the commit that adds this file; its parent is testedBase",
+  "done": false,
+  "reason": "The installed 0.4.2 runtime, temp-host capsule, Kage capsule qualification, pytest, mise verify, Rust tests, and Playwright passed. No GitHub Actions workflow was added because the self-hosted runner label was not confirmed. The published runtime.json sourceCommit is the tested parent, because the pin was installed before this commit. The 0.4.1 tree was not rewritten.",
+  "rows": [
+    {
+      "id": "installed-runtime",
+      "result": "pass",
+      "evidence": "scripts/install-motif.sh published ~/.local/share/motif/versions/0.4.2 and ~/.local/bin/motif. runtime.json is version 0.4.2 with sourceCommit 9b00d4fca2d38a8287ac5e0b2304ad4bfcb3e3b3. versions/0.4.1 remains. Gallery dev needed node/tsconfig.base.json, which the installer now copies."
+    },
+    {
+      "id": "temp-host-capsule",
+      "result": "pass",
+      "evidence": "With the checkout off PATH and MOTIF_REPO unset, ~/.local/bin/motif init --capsule in /tmp/motif-v042-host.kFmKFb pinned 0.4.2, wrote eight skills, and linked @motif/* into the runtime. Doctor reported runtime 0.4.2. Render of example/default wrote PNG e4312751b794d87a7ea2c5e89769785fa321e6b76684bdc3ea1da73f0f9d19b8. Export wrote mark svg, png, and provenance. Gallery HTML and /src/main.tsx returned 200. An MCP client listed 22 tools."
+    },
+    {
+      "id": "kage-capsule-qualification",
+      "result": "pass",
+      "evidence": "motif init --capsule in ~/Developer/kage created only motif/. Host AGENTS.md stayed 2465c6eb9102abe61b36154402a0f095a65a0e06a889873875c265c2fa39afb2. Doctor and discover --dry-run --json used projectRoot /Users/willmortimer/Developer/kage/motif, readOnly true, 0 assets, 0 colors. The example render matched the temp-host PNG. MCP observe_by_selector example/default returned a PNG, artifact 9b32958b7e36da904427f3bbb911171222a4a7b82170ecf2945b278b02212b19, revision 271e66fb6f432f88fdbf7962e78003248fda29ba2e63292e7c77b2c2096b4f78, and 6 measurements. No brand art was created and Kage was not committed."
+    },
+    {
+      "id": "python-tests",
+      "result": "pass",
+      "evidence": "cd python && uv run pytest: 187 passed, 1 warning."
+    },
+    {
+      "id": "javascript-verify",
+      "result": "pass",
+      "evidence": "mise run verify exit 0 in 63.33s. Includes CLI 56 passed and vite-plugin 8 passed. An earlier vite-plugin 500 was the Kage service still bound to 4781; the suite passed after that process exited."
+    },
+    {
+      "id": "rust-tests",
+      "result": "pass",
+      "evidence": "cargo test in native/motif-svg: 11 passed."
+    },
+    {
+      "id": "playwright",
+      "result": "pass",
+      "evidence": "pnpm exec playwright test e2e/gallery.qualification.spec.ts: 5 passed (22.6s)."
+    },
+    {
+      "id": "github-actions",
+      "result": "fail",
+      "evidence": "No workflow was added. The self-hosted runner label was not confirmed, so installer smoke stays local."
+    }
+  ]
+}

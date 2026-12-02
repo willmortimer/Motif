@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { loadProject, listBoards, listDesigns } from "@motif/project";
 import {
@@ -11,10 +12,15 @@ import {
 import { discoverChromeExecutable } from "../browser/discover-chrome.ts";
 import type { DoctorFlags } from "../parse-argv.ts";
 import {
+  findProjectRoot,
   findRepoRoot,
+  motifSvgPathForRuntime,
+  pythonPathForRuntime,
   resolveMotifRuntime,
   resolvePython,
+  resolveRuntimePin,
   repoRootFromHere,
+  type ResolvedRuntime,
 } from "../python-bin.ts";
 import { resolveMotifPackageVersions } from "../resolve-motif-versions.ts";
 import { writeDiagnostic, writeJson, writeLine } from "../protocol.ts";
@@ -43,6 +49,11 @@ export interface DoctorResult {
   adapters: readonly string[];
   nativeSvg: MotifSvgVersion;
   motifRuntimeVersion?: string;
+  runtimePin?: string;
+  runtimeSource?: ResolvedRuntime["source"];
+  runtimeRoot?: string;
+  /** Present when MOTIF_RUNTIME overrode the project pin / installed path. */
+  runtimeOverride?: "MOTIF_RUNTIME";
   pythonPath?: string;
   motifSvgPath?: string;
   warnings: string[];
@@ -73,6 +84,11 @@ export async function runDoctor(
     configuredBrowserPath = project.config.browser?.executablePath;
   } catch (error) {
     loadError = error instanceof Error ? error.message : String(error);
+    const discovered = findProjectRoot(startRoot);
+    if (discovered !== undefined) {
+      projectRoot = discovered;
+      configFound = true;
+    }
   }
 
   const chromeResult = await discoverChromeExecutable(configuredBrowserPath);
@@ -85,10 +101,13 @@ export async function runDoctor(
     : { found: false };
 
   const nativeSvg = motifSvgVersion();
-  const typography = await probeTypography();
+  const runtime = resolveMotifRuntime(projectRoot, {
+    cliModuleDir: path.dirname(fileURLToPath(import.meta.url)),
+  });
+  const typography = await probeTypography(runtime);
 
   const warnings: string[] = [];
-  const runtime = resolveMotifRuntime(startRoot);
+  const runtimePin = resolveRuntimePin(projectRoot);
   let motifRuntimeVersion: string | undefined;
   let pythonPath: string | undefined;
   let motifSvgPath: string | undefined;
@@ -99,15 +118,19 @@ export async function runDoctor(
     );
   } else {
     motifRuntimeVersion = runtime.version;
-    pythonPath = resolvePython(runtime.root);
-    if (runtime.manifest !== undefined) {
-      motifSvgPath = path.isAbsolute(runtime.manifest.motifSvg)
-        ? runtime.manifest.motifSvg
-        : path.join(runtime.root, runtime.manifest.motifSvg);
-    } else if (nativeSvg.available && nativeSvg.resvg !== undefined) {
-      motifSvgPath = nativeSvg.resvg;
-    } else {
-      warnings.push("motif-svg: path unavailable (runtime manifest and native module missing).");
+    pythonPath = resolvePython(runtime);
+    motifSvgPath = motifSvgPathForRuntime(runtime);
+    if (motifSvgPath === undefined) {
+      if (nativeSvg.available && nativeSvg.resvg !== undefined) {
+        motifSvgPath = nativeSvg.resvg;
+      } else {
+        warnings.push("motif-svg: path unavailable (runtime manifest and native module missing).");
+      }
+    }
+    if (runtime.runtimeOverride === "MOTIF_RUNTIME") {
+      warnings.push(
+        `Runtime override: MOTIF_RUNTIME=${runtime.root} (project pin ${runtimePin})`,
+      );
     }
   }
 
@@ -131,8 +154,14 @@ export async function runDoctor(
     adapters: listRegisteredAdapters(),
     nativeSvg,
     warnings,
+    runtimePin,
     ...(motifRuntimeVersion !== undefined
       ? { motifRuntimeVersion }
+      : {}),
+    ...(runtime !== undefined ? { runtimeSource: runtime.source } : {}),
+    ...(runtime !== undefined ? { runtimeRoot: runtime.root } : {}),
+    ...(runtime?.runtimeOverride !== undefined
+      ? { runtimeOverride: runtime.runtimeOverride }
       : {}),
     ...(pythonPath !== undefined ? { pythonPath } : {}),
     ...(motifSvgPath !== undefined ? { motifSvgPath } : {}),
@@ -153,8 +182,20 @@ export async function runDoctor(
         }
       }
       writeLine(`Project: ${result.projectRoot}`);
+      if (result.runtimePin !== undefined) {
+        writeLine(`Runtime pin: ${result.runtimePin}`);
+      }
       if (result.motifRuntimeVersion !== undefined) {
         writeLine(`Runtime: ${result.motifRuntimeVersion}`);
+      }
+      if (result.runtimeSource !== undefined) {
+        writeLine(`Runtime source: ${result.runtimeSource}`);
+      }
+      if (result.runtimeRoot !== undefined) {
+        writeLine(`Runtime root: ${result.runtimeRoot}`);
+      }
+      if (result.runtimeOverride !== undefined) {
+        writeLine(`Runtime override: ${result.runtimeOverride}`);
       }
       if (result.pythonPath !== undefined) {
         writeLine(`Python: ${result.pythonPath}`);
@@ -174,9 +215,9 @@ export async function runDoctor(
       }
       writeLine(`Adapters: ${result.adapters.join(", ")}`);
       if (result.nativeSvg.available && result.nativeSvg.resvg !== undefined) {
-        writeLine(`motif-svg: ${result.nativeSvg.resvg}`);
+        writeLine(`motif-svg (native module): ${result.nativeSvg.resvg}`);
       } else {
-        writeLine("motif-svg: unavailable");
+        writeLine("motif-svg (native module): unavailable");
       }
       if (result.typography !== undefined) {
         writeLine(
@@ -196,18 +237,29 @@ export async function runDoctor(
   return result;
 }
 
-async function probeTypography(): Promise<DoctorTypographyInfo | undefined> {
-  const repoRoot = findRepoRoot(process.cwd()) ?? repoRootFromHere();
+async function probeTypography(
+  runtime: ResolvedRuntime | undefined,
+): Promise<DoctorTypographyInfo | undefined> {
+  const repoRoot =
+    runtime?.root ??
+    findRepoRoot(process.cwd()) ??
+    repoRootFromHere();
   if (repoRoot === undefined) {
     return undefined;
   }
   const pythonDir = path.join(repoRoot, "python");
-  const interpreter = resolvePython(repoRoot);
-  const existingPythonPath = process.env.PYTHONPATH;
+  const interpreter =
+    runtime !== undefined ? resolvePython(runtime) : resolvePython(repoRoot);
   const pythonPath =
-    existingPythonPath === undefined || existingPythonPath.length === 0
-      ? pythonDir
-      : `${pythonDir}${path.delimiter}${existingPythonPath}`;
+    runtime !== undefined
+      ? pythonPathForRuntime(runtime)
+      : (() => {
+          const existingPythonPath = process.env.PYTHONPATH;
+          if (existingPythonPath === undefined || existingPythonPath.length === 0) {
+            return pythonDir;
+          }
+          return `${pythonDir}${path.delimiter}${existingPythonPath}`;
+        })();
 
   const script =
     "import json\n" +

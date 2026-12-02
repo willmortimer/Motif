@@ -9,6 +9,7 @@ import {
   optimizeSvg,
   rasterizeSvgToPng,
   renderDesign,
+  resizePng,
   type RenderDesignResult,
 } from "@motif/renderer";
 
@@ -112,7 +113,12 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
     const formats = readFormats(request.parameters, request.profile.format);
     const optimize = request.parameters.optimize === true;
     const parameterResolvedArgs = readPlainObject(request.parameters, "resolvedArgs");
-    const variantArgs = variantArgsForRender(match.variant, parameterResolvedArgs);
+    const argOverrides = readPlainObject(request.parameters, "argOverrides");
+    const variantArgs = variantArgsForRender(
+      match.variant,
+      parameterResolvedArgs,
+      argOverrides,
+    );
     const resolvedArgsRecord = recordFromVariantArgs(variantArgs);
     const pixelRatio =
       readPositiveNumber(request.parameters, "pixelRatio") ??
@@ -136,6 +142,8 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
       optimize,
       rendered,
       pixelRatio,
+      width: request.profile.width,
+      height: request.profile.height,
     });
     const identityProfile: RenderIdentityProfile = {
       id: request.profile.id,
@@ -189,13 +197,15 @@ async function stageFormats(input: {
   optimize: boolean;
   rendered: RenderDesignResult;
   pixelRatio: number;
+  width: number;
+  height: number;
 }): Promise<{
   staged: StagedOutput[];
   diagnostics: string[];
 }> {
   const staged: StagedOutput[] = [];
   const diagnostics: string[] = [];
-  let pngRaster: ReturnType<typeof rasterizeSvgToPng> | undefined;
+  let pngRaster: Awaited<ReturnType<typeof rasterToProfilePng>> | undefined;
   const { rendered } = input;
 
   for (const format of input.formats) {
@@ -204,14 +214,28 @@ async function stageFormats(input: {
       rendered.svg === undefined &&
       RASTER_FORMATS.has(format)
     ) {
-      const encoded =
-        format === "png"
-          ? {
-              data: rendered.raster,
-              width: rendered.artifact.width,
-              height: rendered.artifact.height,
-            }
-          : await encodePngToFormat(rendered.raster, format as "webp" | "jpeg" | "avif");
+      const sized = await ensurePngMatchesProfile(
+        {
+          data: rendered.raster,
+          width: rendered.artifact.width,
+          height: rendered.artifact.height,
+        },
+        input.width,
+        input.height,
+      );
+      if (format === "png") {
+        pushStaged(staged, diagnostics, {
+          format,
+          bytes: sized.data,
+          width: sized.width,
+          height: sized.height,
+        });
+        continue;
+      }
+      const encoded = await encodePngToFormat(
+        sized.data,
+        format as "webp" | "jpeg" | "avif",
+      );
       pushStaged(staged, diagnostics, {
         format,
         bytes: encoded.data,
@@ -243,7 +267,7 @@ async function stageFormats(input: {
     if (!RASTER_FORMATS.has(format)) {
       throw new Error(`Unsupported format "${format}"`);
     }
-    pngRaster ??= rasterizeSvgToPng(svg, { pixelRatio: input.pixelRatio });
+    pngRaster ??= await rasterToProfilePng(svg, input);
     diagnostics.push(
       `renderer ${pngRaster.renderer} ${pngRaster.rendererVersion}`,
     );
@@ -347,12 +371,55 @@ function readFormats(
   return requested;
 }
 
+async function rasterToProfilePng(
+  svg: string,
+  input: { pixelRatio: number; width: number; height: number },
+): Promise<{
+  data: Uint8Array;
+  width: number;
+  height: number;
+  renderer: string;
+  rendererVersion: string;
+}> {
+  const raster = rasterizeSvgToPng(svg, { pixelRatio: input.pixelRatio });
+  const sized = await ensurePngMatchesProfile(
+    { data: raster.data, width: raster.width, height: raster.height },
+    input.width,
+    input.height,
+  );
+  return {
+    data: sized.data,
+    width: sized.width,
+    height: sized.height,
+    renderer: raster.renderer,
+    rendererVersion: raster.rendererVersion,
+  };
+}
+
+async function ensurePngMatchesProfile(
+  png: { data: Uint8Array; width: number; height: number },
+  width: number,
+  height: number,
+): Promise<{ data: Uint8Array; width: number; height: number }> {
+  if (png.width === width && png.height === height) {
+    return png;
+  }
+  const data = await resizePng(png.data, width, height);
+  return { data, width, height };
+}
+
 function variantArgsForRender(
   variant: LoadedVariant,
   parameterResolvedArgs: Record<string, unknown> | undefined,
+  argOverrides: Record<string, unknown> | undefined,
 ): Record<string, unknown> | undefined {
+  // resolvedArgs keeps wholesale replacement for existing callers.
   if (parameterResolvedArgs !== undefined) {
     return parameterResolvedArgs;
+  }
+  // argOverrides merges one (or more) keys onto the variant argument map.
+  if (argOverrides !== undefined) {
+    return { ...(variant.args ?? {}), ...argOverrides };
   }
   return variant.args;
 }

@@ -1,0 +1,11 @@
+{
+  "contract": "ServiceHealth",
+  "expectedHash": "edcba4f2296f3384b4ac3f3a619f2ad8bb1668cf4b7f41ea007ea7c83ca538a3",
+  "payload": {
+    "ok": true,
+    "projectRoot": "/tmp/motif",
+    "runtimeVersion": "0.4.2",
+    "protocolVersion": 1,
+    "instanceId": "motif-local"
+  }
+}

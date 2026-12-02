@@ -1,0 +1,15 @@
+{
+  "contract": "OpticalStudyRequest",
+  "expectedHash": "41ea9ca11b0335c65c95e20b1125283f36585b0d026058d1ef92d4c3c59481fc",
+  "payload": {
+    "schemaVersion": 1,
+    "selector": "mark/default",
+    "parameter": "stroke",
+    "stops": [
+      8,
+      16,
+      28
+    ],
+    "size": 64
+  }
+}

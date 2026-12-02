@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -94,6 +96,7 @@ def create_app(
     app.state.session_token = new_session_token()
     app.state.bind_host = LOOPBACK_HOST
     app.state.runner = runner
+    app.state.instance_id = str(uuid.uuid4())
 
     @app.middleware("http")
     async def binding_guard(request: Request, call_next):
@@ -169,7 +172,13 @@ def create_app(
 
     @app.get("/api/v1/health")
     def health() -> dict[str, Any]:
-        return {"ok": True, "host": LOOPBACK_HOST}
+        return {
+            "ok": True,
+            "projectRoot": str(root),
+            "runtimeVersion": os.environ.get("MOTIF_VERSION", "0.4.2"),
+            "protocolVersion": 1,
+            "instanceId": app.state.instance_id,
+        }
 
     @app.get("/api/v1/artifacts/{sha256}", response_model=None)
     def artifact(sha256: str) -> Response | JSONResponse:

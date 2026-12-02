@@ -13,6 +13,10 @@ export interface RuntimeManifest {
   readonly python: string;
   readonly motifSvg: string;
   readonly gallery: string;
+  readonly nodeRoot: string;
+  readonly worker: string;
+  readonly sourceCommit: string;
+  readonly componentVersions: Readonly<Record<string, string>>;
 }
 
 export type RuntimeSource = "env" | "installed" | "checkout";
@@ -22,41 +26,35 @@ export interface ResolvedRuntime {
   readonly source: RuntimeSource;
   readonly pythonDir: string;
   readonly version: string;
+  readonly pin: string;
   readonly manifest: RuntimeManifest | undefined;
+  /** Set when `MOTIF_RUNTIME` overrode the project pin / installed path. */
+  readonly runtimeOverride?: "MOTIF_RUNTIME";
 }
 
-export const DEFAULT_RUNTIME_PIN = "0.4.1";
+export const DEFAULT_RUNTIME_PIN = "0.4.2";
 export const RUNTIME_MANIFEST_NAME = "runtime.json";
 
-const CHECKOUT_MARKER = path.join("python", "motif_server", "__init__.py");
+const PYTHON_MARKER = path.join("python", "motif_server", "__init__.py");
+const NATIVE_MARKER = path.join("native", "motif-svg", "Cargo.toml");
+const INSTALL_SCRIPT_MARKER = path.join("scripts", "install-motif.sh");
 
 /**
- * Pin used for `~/.local/share/motif/versions/<pin>/`.
- * `MOTIF_VERSION` overrides the default `0.4.1`.
+ * A Motif git checkout (not an installed version tree).
+ * Installed runtimes also contain `python/motif_server` but lack native/scripts markers.
  */
-export function resolveRuntimePin(): string {
-  const configured = process.env.MOTIF_VERSION;
-  if (configured !== undefined && configured.trim().length > 0) {
-    return configured.trim();
-  }
-  return DEFAULT_RUNTIME_PIN;
-}
-
-export function installedRuntimeRoot(pin: string = resolveRuntimePin()): string {
-  return path.join(homedir(), ".local", "share", "motif", "versions", pin);
-}
-
-export function runtimeManifestPath(runtimeRoot: string): string {
-  return path.join(runtimeRoot, RUNTIME_MANIFEST_NAME);
-}
-
 export function hasCheckoutMarker(root: string): boolean {
-  return existsSync(path.join(root, CHECKOUT_MARKER));
+  if (!existsSync(path.join(root, PYTHON_MARKER))) {
+    return false;
+  }
+  return (
+    existsSync(path.join(root, NATIVE_MARKER)) ||
+    existsSync(path.join(root, INSTALL_SCRIPT_MARKER))
+  );
 }
 
 /**
- * Walk upward for a Motif checkout (`python/motif_server/__init__.py`).
- * Unchanged developer fallback used by `findRepoRoot`.
+ * Walk upward for a Motif checkout (`python/motif_server` + native/scripts).
  */
 export function findCheckoutRoot(startDir: string): string | undefined {
   let current = path.resolve(startDir);
@@ -70,6 +68,83 @@ export function findCheckoutRoot(startDir: string): string | undefined {
     }
     current = parent;
   }
+}
+
+/**
+ * Walk for a Motif project: `motif.config.ts`, or `motif/motif.config.ts` (capsule host).
+ */
+export function findProjectRoot(startDir: string): string | undefined {
+  let current = path.resolve(startDir);
+  for (;;) {
+    if (existsSync(path.join(current, "motif.config.ts"))) {
+      return current;
+    }
+    const capsuleConfig = path.join(current, "motif", "motif.config.ts");
+    if (existsSync(capsuleConfig)) {
+      return path.join(current, "motif");
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return undefined;
+    }
+    current = parent;
+  }
+}
+
+/**
+ * Read `package.json` `motif.runtime` when present.
+ */
+export function readProjectRuntimePin(projectRoot: string): string | undefined {
+  const packageJsonPath = path.join(projectRoot, "package.json");
+  if (!existsSync(packageJsonPath)) {
+    return undefined;
+  }
+  try {
+    const raw = JSON.parse(readFileSync(packageJsonPath, "utf8")) as unknown;
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+      return undefined;
+    }
+    const motif = (raw as Record<string, unknown>).motif;
+    if (motif === null || typeof motif !== "object" || Array.isArray(motif)) {
+      return undefined;
+    }
+    const runtime = (motif as Record<string, unknown>).runtime;
+    if (typeof runtime !== "string" || runtime.trim().length === 0) {
+      return undefined;
+    }
+    return runtime.trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Pin used for `~/.local/share/motif/versions/<pin>/`.
+ * Prefers the project's `motif.runtime`, then `MOTIF_VERSION`, then `0.4.2`.
+ */
+export function resolveRuntimePin(
+  startDir: string = process.cwd(),
+): string {
+  const projectRoot = findProjectRoot(startDir);
+  if (projectRoot !== undefined) {
+    const projectPin = readProjectRuntimePin(projectRoot);
+    if (projectPin !== undefined) {
+      return projectPin;
+    }
+  }
+  const configured = process.env.MOTIF_VERSION;
+  if (configured !== undefined && configured.trim().length > 0) {
+    return configured.trim();
+  }
+  return DEFAULT_RUNTIME_PIN;
+}
+
+export function installedRuntimeRoot(pin: string = resolveRuntimePin()): string {
+  return path.join(homedir(), ".local", "share", "motif", "versions", pin);
+}
+
+export function runtimeManifestPath(runtimeRoot: string): string {
+  return path.join(runtimeRoot, RUNTIME_MANIFEST_NAME);
 }
 
 export function readRuntimeManifest(runtimeRoot: string): RuntimeManifest | undefined {
@@ -88,9 +163,24 @@ export function readRuntimeManifest(runtimeRoot: string): RuntimeManifest | unde
       typeof record.version !== "string" ||
       typeof record.python !== "string" ||
       typeof record.motifSvg !== "string" ||
-      typeof record.gallery !== "string"
+      typeof record.gallery !== "string" ||
+      typeof record.nodeRoot !== "string" ||
+      typeof record.worker !== "string" ||
+      typeof record.sourceCommit !== "string" ||
+      record.componentVersions === null ||
+      typeof record.componentVersions !== "object" ||
+      Array.isArray(record.componentVersions)
     ) {
       return undefined;
+    }
+    const componentVersions: Record<string, string> = {};
+    for (const [key, value] of Object.entries(
+      record.componentVersions as Record<string, unknown>,
+    )) {
+      if (typeof value !== "string") {
+        return undefined;
+      }
+      componentVersions[key] = value;
     }
     return {
       schemaVersion: 1,
@@ -98,52 +188,113 @@ export function readRuntimeManifest(runtimeRoot: string): RuntimeManifest | unde
       python: record.python,
       motifSvg: record.motifSvg,
       gallery: record.gallery,
+      nodeRoot: record.nodeRoot,
+      worker: record.worker,
+      sourceCommit: record.sourceCommit,
+      componentVersions,
     };
   } catch {
     return undefined;
   }
 }
 
+/** True when a complete 0.4.2-shaped manifest is present under the runtime root. */
+export function hasCompleteRuntimeManifest(runtimeRoot: string): boolean {
+  return readRuntimeManifest(runtimeRoot) !== undefined;
+}
+
+export function isGlobalLauncher(): boolean {
+  if (process.env.MOTIF_LAUNCHER === "global") {
+    return true;
+  }
+  const argv1 = process.argv[1];
+  if (argv1 === undefined || argv1.length === 0) {
+    return false;
+  }
+  const resolved = path.resolve(argv1);
+  const globalBin = path.join(homedir(), ".local", "bin", "motif");
+  return resolved === globalBin;
+}
+
+/**
+ * Absolute path for a manifest entry (python / motifSvg / worker / gallery / nodeRoot).
+ */
+export function resolveManifestPath(
+  runtimeRoot: string,
+  relativeOrAbsolute: string,
+): string {
+  if (path.isAbsolute(relativeOrAbsolute)) {
+    return relativeOrAbsolute;
+  }
+  return path.join(runtimeRoot, relativeOrAbsolute);
+}
+
 function resolvedFromRoot(
   root: string,
   source: RuntimeSource,
+  pin: string,
   manifest: RuntimeManifest | undefined,
+  runtimeOverride?: "MOTIF_RUNTIME",
 ): ResolvedRuntime {
   return {
     root,
     source,
     pythonDir: path.join(root, "python"),
-    version: manifest?.version ?? resolveRuntimePin(),
+    version: manifest?.version ?? pin,
+    pin,
     manifest,
+    ...(runtimeOverride !== undefined ? { runtimeOverride } : {}),
   };
+}
+
+export interface ResolveMotifRuntimeOptions {
+  /** Directory used to walk for project pin / capsule (default: startDir). */
+  readonly startDir?: string;
+  /**
+   * CLI module directory for checkout-fallback detection
+   * (default: this module's directory).
+   */
+  readonly cliModuleDir?: string;
 }
 
 /**
  * Resolution order:
- * 1. `MOTIF_RUNTIME` when set
- * 2. `~/.local/share/motif/versions/<pin>/` when `runtime.json` exists
- * 3. Motif checkout walk from `startDir` (developers)
+ * 1. Project pin from `motif.config.ts` / capsule `package.json` `motif.runtime`
+ * 2. `MOTIF_RUNTIME` path override (doctor must report it)
+ * 3. `~/.local/share/motif/versions/<pin>/` when `runtime.json` is a complete manifest
+ * 4. Checkout fallback only when this CLI lives inside a Motif git checkout
+ *    and the process is not the global launcher
  */
 export function resolveMotifRuntime(
-  startDir: string = path.dirname(fileURLToPath(import.meta.url)),
+  startDir: string = process.cwd(),
+  options: ResolveMotifRuntimeOptions = {},
 ): ResolvedRuntime | undefined {
+  const walkDir = options.startDir ?? startDir;
+  const pin = resolveRuntimePin(walkDir);
+
   const envRuntime = process.env.MOTIF_RUNTIME;
   if (envRuntime !== undefined && envRuntime.trim().length > 0) {
     const root = path.resolve(envRuntime.trim());
     const manifest = readRuntimeManifest(root);
-    return resolvedFromRoot(root, "env", manifest);
+    return resolvedFromRoot(root, "env", pin, manifest, "MOTIF_RUNTIME");
   }
 
-  const installedRoot = installedRuntimeRoot();
+  const installedRoot = installedRuntimeRoot(pin);
   const installedManifest = readRuntimeManifest(installedRoot);
   if (installedManifest !== undefined) {
-    return resolvedFromRoot(installedRoot, "installed", installedManifest);
+    return resolvedFromRoot(installedRoot, "installed", pin, installedManifest);
   }
 
-  const checkout = findCheckoutRoot(startDir);
-  if (checkout !== undefined) {
-    const manifest = readRuntimeManifest(checkout);
-    return resolvedFromRoot(checkout, "checkout", manifest);
+  if (isGlobalLauncher()) {
+    return undefined;
+  }
+
+  const cliModuleDir =
+    options.cliModuleDir ?? path.dirname(fileURLToPath(import.meta.url));
+  const checkoutFromCli = findCheckoutRoot(cliModuleDir);
+  if (checkoutFromCli !== undefined) {
+    const manifest = readRuntimeManifest(checkoutFromCli);
+    return resolvedFromRoot(checkoutFromCli, "checkout", pin, manifest);
   }
 
   return undefined;

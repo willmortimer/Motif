@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 
 from motif_server.optical.study import default_size_stops, run_optical_study
+from motif_server.persistence.artifacts import read_object_bytes
 
 
 def _centered_disk_png(size: int) -> bytes:
@@ -52,3 +53,51 @@ def test_three_size_stops_publish_distinct_sha256(tmp_path: Path) -> None:
 
 def test_default_size_stops() -> None:
     assert default_size_stops() == [16, 24, 32, 48, 64]
+
+
+def test_png_stops_publish_contact_sheet(tmp_path: Path) -> None:
+    stops = [16, 32, 64]
+
+    def render(value: object) -> bytes:
+        return _centered_disk_png(int(value))
+
+    study = run_optical_study(
+        tmp_path,
+        design_id="mark",
+        parameter="size",
+        stops=stops,
+        render=render,
+    )
+
+    assert study.contactSheetArtifactId is not None
+    assert study.contactSheetArtifactId not in {
+        stop.artifactSha256 for stop in study.stops
+    }
+
+    sheet_bytes = read_object_bytes(tmp_path, study.contactSheetArtifactId)
+    assert sheet_bytes is not None
+    assert sheet_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+
+    array = np.frombuffer(sheet_bytes, dtype=np.uint8)
+    decoded = cv2.imdecode(array, cv2.IMREAD_UNCHANGED)
+    assert decoded is not None
+    assert decoded.shape[1] == sum(stops)
+    assert decoded.shape[0] == max(stops)
+
+
+def test_non_png_stop_skips_contact_sheet(tmp_path: Path) -> None:
+    def render(value: object) -> bytes:
+        if int(value) == 32:
+            return b"<svg xmlns='http://www.w3.org/2000/svg'/>"
+        return _centered_disk_png(int(value))
+
+    study = run_optical_study(
+        tmp_path,
+        design_id="mark",
+        parameter="weight",
+        stops=[16, 32, 64],
+        render=render,
+    )
+
+    assert study.contactSheetArtifactId is None
+    assert len(study.stops) == 3

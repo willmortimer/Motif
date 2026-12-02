@@ -12,6 +12,7 @@ export type {
   MotifBrowserConfig,
   MotifCacheConfig,
   MotifConfig,
+  MotifDiscoveryConfig,
   MotifExportFormat,
   MotifExportRecipe,
   MotifFontConfig,

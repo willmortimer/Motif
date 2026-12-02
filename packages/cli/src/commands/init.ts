@@ -1,4 +1,5 @@
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync } from "node:fs";
+import { access, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { resolveUserPath } from "@motif/project";
@@ -6,6 +7,10 @@ import { resolveUserPath } from "@motif/project";
 import { ExitCode } from "../exit-codes.ts";
 import type { InitFlags } from "../parse-argv.ts";
 import { CliError, writeDiagnostic, writeJson, writeLine } from "../protocol.ts";
+import {
+  resolveManifestPath,
+  resolveMotifRuntime,
+} from "../python-bin.ts";
 import { installCapsuleSkills } from "../templates/capsule-skills.ts";
 import {
   AGENTS_MD,
@@ -217,6 +222,81 @@ async function scaffoldProject(
     const skillActions = await installCapsuleSkills(projectRoot);
     for (const entry of skillActions) {
       files.push(entry);
+    }
+    const linkActions = await linkCapsuleRuntimeModules(projectRoot);
+    for (const entry of linkActions) {
+      files.push(entry);
+    }
+  }
+
+  return files;
+}
+
+/**
+ * Point capsule `node_modules/@motif/*` at the installed runtime's node packages.
+ * Does not add `@motif/*` dependencies to package.json (host or capsule).
+ */
+async function linkCapsuleRuntimeModules(
+  capsuleRoot: string,
+): Promise<InitWrittenFile[]> {
+  const files: InitWrittenFile[] = [];
+  const runtime = resolveMotifRuntime(capsuleRoot);
+  if (runtime === undefined || runtime.manifest === undefined) {
+    writeDiagnostic(
+      "Skipped capsule @motif links: Motif runtime with a complete manifest was not found. Run scripts/install-motif.sh.",
+    );
+    return files;
+  }
+
+  const nodeRoot = resolveManifestPath(runtime.root, runtime.manifest.nodeRoot);
+  const packagesDir = path.join(nodeRoot, "packages");
+  if (!existsSync(packagesDir)) {
+    writeDiagnostic(
+      `Skipped capsule @motif links: runtime packages missing under ${packagesDir}.`,
+    );
+    return files;
+  }
+
+  const scopeDir = path.join(capsuleRoot, "node_modules", "@motif");
+  await mkdir(scopeDir, { recursive: true });
+
+  for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    const packageJsonPath = path.join(packagesDir, entry.name, "package.json");
+    if (!existsSync(packageJsonPath)) {
+      continue;
+    }
+    let packageName: string;
+    try {
+      const raw = JSON.parse(await readFile(packageJsonPath, "utf8")) as {
+        name?: unknown;
+      };
+      if (typeof raw.name !== "string" || !raw.name.startsWith("@motif/")) {
+        continue;
+      }
+      packageName = raw.name.slice("@motif/".length);
+    } catch {
+      continue;
+    }
+
+    const target = path.join(packagesDir, entry.name);
+    const linkPath = path.join(scopeDir, packageName);
+    const relativePath = path.join("node_modules", "@motif", packageName);
+
+    if (existsSync(linkPath)) {
+      files.push({ path: relativePath, action: "skipped" });
+      continue;
+    }
+
+    try {
+      await symlink(target, linkPath, "dir");
+      files.push({ path: relativePath, action: "created" });
+    } catch (error) {
+      writeDiagnostic(
+        `Skipped ${relativePath}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 

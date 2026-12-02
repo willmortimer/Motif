@@ -1,6 +1,12 @@
 import path from "node:path";
 
-import { postServiceJson, toolPayload } from "./service.ts";
+import {
+  bytesToBase64,
+  fetchServiceBytes,
+  postServiceJson,
+  toolPayload,
+  toolPayloadWithImage,
+} from "./service.ts";
 
 export type OpticalAnalysisMode =
   | "alpha"
@@ -118,14 +124,48 @@ export async function opticalStudy(args: OpticalStudyArgs) {
     );
   }
 
-  return toolPayload({
-    ok: true,
-    designId,
-    parameter,
-    ...(result.data !== null &&
+  const record =
+    result.data !== null &&
     typeof result.data === "object" &&
     !Array.isArray(result.data)
       ? (result.data as Record<string, unknown>)
-      : { result: result.data }),
+      : { result: result.data };
+
+  const payload: Record<string, unknown> = {
+    ok: true,
+    designId,
+    parameter,
+    ...record,
+  };
+
+  const contactSheetArtifactId = record.contactSheetArtifactId;
+  if (
+    typeof contactSheetArtifactId !== "string" ||
+    contactSheetArtifactId.trim() === ""
+  ) {
+    return toolPayload(payload);
+  }
+
+  const bytesResult = await fetchServiceBytes(
+    `/api/v1/artifacts/${encodeURIComponent(contactSheetArtifactId)}`,
+  );
+  if (!bytesResult.ok) {
+    return toolPayload(
+      {
+        ...payload,
+        ok: false,
+        code: bytesResult.code,
+        error: bytesResult.error,
+        contactSheetArtifactId,
+      },
+      true,
+    );
+  }
+
+  return toolPayloadWithImage(payload, {
+    data: bytesToBase64(bytesResult.bytes),
+    mimeType: bytesResult.mediaType.includes("png")
+      ? bytesResult.mediaType
+      : "image/png",
   });
 }

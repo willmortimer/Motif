@@ -58,6 +58,15 @@ export async function resolveProjectRoot(
       }
     }
 
+    // A host repository keeps the Motif project in motif/.
+    const capsuleDir = path.join(current, "motif");
+    for (const filename of CONFIG_FILENAMES) {
+      const candidate = path.join(capsuleDir, filename);
+      if (await pathExists(candidate)) {
+        return { root: capsuleDir, configPath: candidate };
+      }
+    }
+
     const parent = path.dirname(current);
     if (parent === current) {
       break;

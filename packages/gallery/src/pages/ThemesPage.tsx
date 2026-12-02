@@ -7,8 +7,8 @@ import {
   contrastNote,
   defaultSemanticColors,
   downloadTextFile,
+  cssToOklch,
   formatOklch,
-  hexToOklch,
   parseOklch,
   SEMANTIC_COLOR_ROLES,
   splitIdentityColors,
@@ -75,7 +75,7 @@ function IdentityColorLab({ identity }: IdentityColorLabProps) {
     delta: number,
   ) => {
     const current =
-      parseOklch(proposed[role]) ?? parseOklch(oklchDraft[role]) ?? hexToOklch(proposed[role]);
+      parseOklch(proposed[role]) ?? parseOklch(oklchDraft[role]) ?? cssToOklch(proposed[role]);
     const next = adjustOklch(current, { [channel]: delta });
     const css = formatOklch(next);
     setProposed((state) => ({ ...state, [role]: css }));
@@ -168,7 +168,7 @@ function SemanticRoleCard({
   oklch: string;
   onAdjust: (channel: "l" | "c" | "h", delta: number) => void;
 }) {
-  const parsed = parseOklch(oklch) ?? parseOklch(proposed) ?? hexToOklch(proposed);
+  const parsed = parseOklch(oklch) ?? parseOklch(proposed) ?? cssToOklch(proposed);
 
   return (
     <article className="grid gap-3 rounded-[10px] border border-line p-3">
@@ -273,7 +273,7 @@ function toOklchDraft(colors: SemanticColors): Record<SemanticColorRole, string>
     if (parsed) {
       return [role, colors[role]] as const;
     }
-    const fromHex = hexToOklch(colors[role]);
+    const fromHex = cssToOklch(colors[role]);
     return [role, formatOklch(fromHex)] as const;
   });
   return Object.fromEntries(entries) as Record<SemanticColorRole, string>;

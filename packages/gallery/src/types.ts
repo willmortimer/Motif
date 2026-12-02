@@ -98,6 +98,7 @@ export interface OpticalStudyResponse {
   stops: readonly OpticalStudyStopRecord[];
   operation?: string;
   selector?: string;
+  contactSheetArtifactId?: string | null;
 }
 
 export interface GalleryIdentity {

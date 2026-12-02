@@ -83,9 +83,12 @@ export async function registerReference(
 
 export interface OpticalStudyRequest {
   projectRoot: string;
-  designId: string;
+  /** Explicit ``design/variant`` selector; never a bare design id. */
+  selector: string;
   parameter: string;
   stops: readonly (number | string)[];
+  /** Profile pixel size for non-size parameter sweeps. */
+  size: number;
 }
 
 export async function runOpticalStudy(
@@ -96,9 +99,10 @@ export async function runOpticalStudy(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       projectRoot: input.projectRoot,
-      designId: input.designId,
+      selector: input.selector,
       parameter: input.parameter,
       stops: [...input.stops],
+      size: input.size,
     }),
   });
   if (!response.ok) {

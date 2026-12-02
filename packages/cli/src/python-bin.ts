@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   findCheckoutRoot,
+  resolveManifestPath,
   resolveMotifRuntime,
   type ResolvedRuntime,
 } from "./runtime.ts";
@@ -13,11 +14,17 @@ import {
 export {
   DEFAULT_RUNTIME_PIN,
   findCheckoutRoot,
+  findProjectRoot,
+  hasCompleteRuntimeManifest,
   installedRuntimeRoot,
+  isGlobalLauncher,
+  readProjectRuntimePin,
   readRuntimeManifest,
+  resolveManifestPath,
   resolveMotifRuntime,
   resolveRuntimePin,
   type ResolvedRuntime,
+  type ResolveMotifRuntimeOptions,
   type RuntimeManifest,
   type RuntimeSource,
 } from "./runtime.ts";
@@ -30,8 +37,8 @@ export function serviceBaseUrl(port: number = SERVICE_PORT): string {
 }
 
 /**
- * Walk upward for a Motif checkout (`python/motif_server/__init__.py`).
- * Kept for in-repo developer tooling (doctor, etc.).
+ * Walk upward for a Motif checkout (developer path).
+ * Kept for in-repo developer tooling (doctor typography probe, etc.).
  */
 export function findRepoRoot(startDir: string): string | undefined {
   return findCheckoutRoot(startDir);
@@ -39,15 +46,38 @@ export function findRepoRoot(startDir: string): string | undefined {
 
 /**
  * Interpreter order:
- * `MOTIF_PYTHON`, `<root>/python/.venv/bin/python`, then `python3`.
- * `root` is a resolved runtime or Motif checkout root.
+ * `MOTIF_PYTHON`, manifest `python`, `<root>/python/.venv/bin/python`, then `python3`.
  */
-export function resolvePython(repoRoot: string): string {
+export function resolvePython(
+  runtimeOrRoot: ResolvedRuntime | string,
+): string {
   const configured = process.env.MOTIF_PYTHON;
   if (configured !== undefined && configured.length > 0) {
     return configured;
   }
-  const venvPython = path.join(repoRoot, "python", ".venv", "bin", "python");
+
+  if (typeof runtimeOrRoot !== "string") {
+    const manifestPython = runtimeOrRoot.manifest?.python;
+    if (manifestPython !== undefined && manifestPython.length > 0) {
+      const fromManifest = resolveManifestPath(runtimeOrRoot.root, manifestPython);
+      if (existsSync(fromManifest)) {
+        return fromManifest;
+      }
+    }
+    const venvPython = path.join(
+      runtimeOrRoot.root,
+      "python",
+      ".venv",
+      "bin",
+      "python",
+    );
+    if (existsSync(venvPython)) {
+      return venvPython;
+    }
+    return "python3";
+  }
+
+  const venvPython = path.join(runtimeOrRoot, "python", ".venv", "bin", "python");
   if (existsSync(venvPython)) {
     return venvPython;
   }
@@ -63,10 +93,15 @@ export function repoRootFromHere(): string | undefined {
 }
 
 /**
- * Prefer versioned / env runtime; fall back to checkout from this package.
+ * Prefer versioned / env runtime from the process cwd (project pin walk).
+ * Checkout fallback only when this CLI package lives inside a Motif checkout.
  */
-export function runtimeFromHere(): ResolvedRuntime | undefined {
-  return resolveMotifRuntime(path.dirname(fileURLToPath(import.meta.url)));
+export function runtimeFromHere(
+  startDir: string = process.cwd(),
+): ResolvedRuntime | undefined {
+  return resolveMotifRuntime(startDir, {
+    cliModuleDir: path.dirname(fileURLToPath(import.meta.url)),
+  });
 }
 
 /**
@@ -80,6 +115,28 @@ export function pythonPathForRuntime(runtime: ResolvedRuntime): string {
     return pythonDir;
   }
   return `${pythonDir}${path.delimiter}${existingPythonPath}`;
+}
+
+export function motifSvgPathForRuntime(
+  runtime: ResolvedRuntime,
+): string | undefined {
+  if (runtime.manifest === undefined) {
+    return undefined;
+  }
+  return resolveManifestPath(runtime.root, runtime.manifest.motifSvg);
+}
+
+export function workerPathForRuntime(
+  runtime: ResolvedRuntime,
+): string | undefined {
+  if (runtime.manifest === undefined) {
+    return undefined;
+  }
+  const worker = resolveManifestPath(runtime.root, runtime.manifest.worker);
+  if (!existsSync(worker)) {
+    return undefined;
+  }
+  return worker;
 }
 
 export interface PythonRun {
@@ -105,7 +162,7 @@ export async function runPythonModule(
     };
   }
   const pythonDir = runtime.pythonDir;
-  const interpreter = resolvePython(runtime.root);
+  const interpreter = resolvePython(runtime);
   const pythonPath = pythonPathForRuntime(runtime);
 
   return new Promise((resolve) => {

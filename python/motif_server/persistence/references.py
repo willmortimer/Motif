@@ -1,7 +1,8 @@
 """SQLite reference registry. One connection per call via open_project.
 
-Originals are immutable: content is content-addressed in the object store, and
-registering the same bytes again returns the existing row (by sha256).
+Original bytes are content-addressed in the object store (unique by sha256).
+Semantic rows are keyed by id: the same bytes may back multiple rows with
+distinct ids, roles, and descriptions.
 """
 
 from __future__ import annotations
@@ -49,10 +50,10 @@ def register_reference(
     pack_id: str | None = None,
     kind: ReferenceKind | str = "original",
 ) -> dict[str, Any]:
-    """Publish bytes and insert an immutable reference row.
+    """Publish bytes and insert a semantic reference row.
 
-    When the payload sha256 already exists, the existing record is returned
-    (including its id) without updating metadata.
+    Same id is idempotent when the payload sha256 matches the existing row.
+    A different id with the same bytes inserts a second semantic row.
     """
     ref_id = _require_nonempty(id, "id")
     media = _require_nonempty(media_type, "mediaType")
@@ -75,19 +76,14 @@ def register_reference(
     try:
         conn.execute("BEGIN IMMEDIATE")
         try:
-            by_hash = conn.execute(
-                "SELECT * FROM reference_records WHERE sha256 = ?",
-                (published.sha256,),
-            ).fetchone()
-            if by_hash is not None:
-                conn.execute("COMMIT")
-                return _row_to_record(by_hash)
-
             by_id = conn.execute(
                 "SELECT * FROM reference_records WHERE id = ?",
                 (ref_id,),
             ).fetchone()
             if by_id is not None:
+                if str(by_id["sha256"]) == published.sha256:
+                    conn.execute("COMMIT")
+                    return _row_to_record(by_id)
                 raise PersistenceError(
                     f"reference {ref_id} already exists with different bytes",
                     "immutable",
@@ -116,12 +112,12 @@ def register_reference(
             conn.execute("COMMIT")
         except sqlite3.IntegrityError:
             rollback_quietly(conn)
-            # Concurrent insert of the same sha256: return the winner.
+            # Concurrent insert of the same id: return the winner when bytes match.
             existing = conn.execute(
-                "SELECT * FROM reference_records WHERE sha256 = ?",
-                (published.sha256,),
+                "SELECT * FROM reference_records WHERE id = ?",
+                (ref_id,),
             ).fetchone()
-            if existing is not None:
+            if existing is not None and str(existing["sha256"]) == published.sha256:
                 return _row_to_record(existing)
             raise PersistenceError(
                 f"reference {ref_id} could not be registered",

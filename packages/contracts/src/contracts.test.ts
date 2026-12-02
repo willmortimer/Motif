@@ -46,6 +46,10 @@ import {
   ReferencePackSchema,
   ArtifactComparisonRequestSchema,
   ObservationRequestSchema,
+  ObservationResultSchema,
+  OpticalStudyRequestSchema,
+  ServiceHealthSchema,
+  StudyContactSheetSchema,
   DiscoveryReportSchema,
   IdentityRequirementsSchema,
 } from "./schemas.ts";
@@ -94,6 +98,10 @@ const schemas: Record<string, z.ZodType> = {
   ReferencePack: ReferencePackSchema,
   ArtifactComparisonRequest: ArtifactComparisonRequestSchema,
   ObservationRequest: ObservationRequestSchema,
+  ObservationResult: ObservationResultSchema,
+  OpticalStudyRequest: OpticalStudyRequestSchema,
+  ServiceHealth: ServiceHealthSchema,
+  StudyContactSheet: StudyContactSheetSchema,
   DiscoveryReport: DiscoveryReportSchema,
   IdentityRequirements: IdentityRequirementsSchema,
 };

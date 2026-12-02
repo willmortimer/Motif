@@ -51,7 +51,12 @@ def test_health_and_openapi(tmp_path: Path) -> None:
     with TestClient(app) as client:
         health = client.get("/api/v1/health")
         assert health.status_code == 200
-        assert health.json() == {"ok": True, "host": "127.0.0.1"}
+        body = health.json()
+        assert body["ok"] is True
+        assert body["projectRoot"] == str(tmp_path.resolve())
+        assert body["protocolVersion"] == 1
+        assert isinstance(body["runtimeVersion"], str) and body["runtimeVersion"]
+        assert isinstance(body["instanceId"], str) and body["instanceId"]
         spec = client.get("/openapi.json")
         assert spec.status_code == 200
         paths = spec.json()["paths"]

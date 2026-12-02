@@ -5,7 +5,10 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
+import pytest
+
 from motif_server.persistence.jsonutil import sha256_hex
+from motif_server.references.errors import ReferenceError
 from motif_server.persistence.references import (
     get_reference,
     list_references,
@@ -50,17 +53,35 @@ def test_register_survives_new_connection(tmp_path: Path) -> None:
     assert again["mediaType"] == "image/png"
     assert list_references(project) == [again]
 
-    # Same bytes again returns the existing id even if a new id is requested.
     replay = register_reference(
         project,
-        id="different-id",
+        id="primary-concept",
         data=_PNG_BYTES,
         media_type="image/png",
         role="symbol",
         importance="primary",
+        group="kage",
+        description="Primary symbol reference",
     )
     assert replay["id"] == "primary-concept"
     assert replay["sha256"] == digest
+
+    second = register_reference(
+        project,
+        id="different-id",
+        data=_PNG_BYTES,
+        media_type="image/png",
+        role="context",
+        importance="advisory",
+        group="kage",
+        description="Same bytes, different semantic row",
+    )
+    assert second["id"] == "different-id"
+    assert second["sha256"] == digest
+    assert {row["id"] for row in list_references(project)} == {
+        "primary-concept",
+        "different-id",
+    }
 
 
 def test_pack_with_one_file_registers_one_original(tmp_path: Path) -> None:
@@ -98,6 +119,31 @@ def test_pack_with_one_file_registers_one_original(tmp_path: Path) -> None:
     assert record["packId"] == "kage-identity-study"
     assert record["sha256"] == sha256_hex(_PNG_BYTES)
     assert list_references(project) == [record]
+
+
+def test_pack_missing_file_fails(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    pack_path = project / "pack.yaml"
+    pack_path.write_text(
+        "\n".join(
+            [
+                "id: kage-identity-study",
+                "identity: kage",
+                "brief: Develop a restrained security identity.",
+                "references:",
+                "  - id: missing-mark",
+                "    file: references/missing.png",
+                "    role: symbol",
+                "    importance: primary",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ReferenceError, match="was not found"):
+        load_reference_pack(project, pack_path)
 
 
 def test_study_reference_id_stays_unadopted(tmp_path: Path) -> None:

@@ -7,12 +7,14 @@ import { ExitCode } from "../exit-codes.ts";
 import type { ServeFlags } from "../parse-argv.ts";
 import { CliError, writeDiagnostic } from "../protocol.ts";
 import {
+  motifSvgPathForRuntime,
   pythonPathForRuntime,
+  resolveMotifRuntime,
   resolvePython,
-  runtimeFromHere,
   serviceBaseUrl,
   SERVICE_HOST,
   SERVICE_PORT,
+  workerPathForRuntime,
 } from "../python-bin.ts";
 
 export interface MotifServiceSpawn {
@@ -20,6 +22,53 @@ export interface MotifServiceSpawn {
   serviceUrl: string;
   host: string;
   port: number;
+}
+
+/** Full GET /api/v1/health body when the service reports the current contract. */
+export interface MotifServiceHealth {
+  ok: true;
+  projectRoot: string;
+  runtimeVersion: string;
+  protocolVersion: 1;
+  instanceId: string;
+}
+
+export async function readMotifServiceHealth(
+  port: number = SERVICE_PORT,
+): Promise<MotifServiceHealth | undefined> {
+  try {
+    const response = await fetch(`${serviceBaseUrl(port)}/api/v1/health`, {
+      signal: AbortSignal.timeout(2_000),
+    });
+    if (!response.ok) {
+      return undefined;
+    }
+    const body = (await response.json()) as Record<string, unknown>;
+    if (body.ok !== true) {
+      return undefined;
+    }
+    if (typeof body.projectRoot !== "string") {
+      return undefined;
+    }
+    if (typeof body.runtimeVersion !== "string") {
+      return undefined;
+    }
+    if (body.protocolVersion !== 1) {
+      return undefined;
+    }
+    if (typeof body.instanceId !== "string") {
+      return undefined;
+    }
+    return {
+      ok: true,
+      projectRoot: body.projectRoot,
+      runtimeVersion: body.runtimeVersion,
+      protocolVersion: 1,
+      instanceId: body.instanceId,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 export async function isMotifServiceHealthy(
@@ -68,10 +117,12 @@ export function spawnMotifService(options: {
       ExitCode.Usage,
     );
   }
-  const runtime = runtimeFromHere();
+  const runtime = resolveMotifRuntime(projectRoot, {
+    cliModuleDir: path.dirname(fileURLToPath(import.meta.url)),
+  });
   if (runtime === undefined) {
     throw new CliError(
-      "Motif runtime was not found. Set MOTIF_RUNTIME, install to ~/.local/share/motif/versions/<pin>/ (see scripts/install-motif.sh), or run from a Motif checkout. motif serve needs python -m motif_server.api.",
+      "Motif runtime was not found. Set MOTIF_RUNTIME, install to ~/.local/share/motif/versions/<pin>/ (see scripts/install-motif.sh), or run the CLI from a Motif checkout. motif serve needs python -m motif_server.api.",
       ExitCode.Config,
     );
   }
@@ -83,13 +134,23 @@ export function spawnMotifService(options: {
     );
   }
   const pythonDir = runtime.pythonDir;
-  const interpreter = resolvePython(runtime.root);
+  const interpreter = resolvePython(runtime);
   const pythonPath = pythonPathForRuntime(runtime);
   const stdio = options.stdio ?? "inherit";
-  const workerScript = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../../packages/service/bin/worker.mjs",
-  );
+  const motifSvg = motifSvgPathForRuntime(runtime);
+  const workerFromManifest = workerPathForRuntime(runtime);
+  // Checkout-only fallback when the resolved runtime has no complete manifest worker.
+  // Never prefer a checkout-relative worker when the manifest already names one.
+  let workerPath = workerFromManifest;
+  if (workerPath === undefined && runtime.source === "checkout") {
+    const checkoutWorker = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../../../packages/service/bin/worker.mjs",
+    );
+    if (existsSync(checkoutWorker)) {
+      workerPath = checkoutWorker;
+    }
+  }
 
   const child = spawn(interpreter, ["-m", "motif_server.api"], {
     cwd: pythonDir,
@@ -101,7 +162,9 @@ export function spawnMotifService(options: {
       MOTIF_PORT: String(port),
       MOTIF_PROJECT_ROOT: projectRoot,
       MOTIF_RUNTIME: runtime.root,
-      ...(existsSync(workerScript) ? { MOTIF_NODE_WORKER: workerScript } : {}),
+      MOTIF_VERSION: runtime.version,
+      ...(motifSvg !== undefined ? { MOTIF_SVG: motifSvg } : {}),
+      ...(workerPath !== undefined ? { MOTIF_NODE_WORKER: workerPath } : {}),
     },
     stdio,
   });
@@ -118,7 +181,9 @@ export async function runServe(flags: ServeFlags): Promise<number> {
   const host = flags.host ?? SERVICE_HOST;
   const port = flags.port ?? SERVICE_PORT;
   const projectRoot = path.resolve(flags.root ?? process.cwd());
-  const runtime = runtimeFromHere();
+  const runtime = resolveMotifRuntime(projectRoot, {
+    cliModuleDir: path.dirname(fileURLToPath(import.meta.url)),
+  });
 
   const { child } = spawnMotifService({ projectRoot, host, port, stdio: "inherit" });
 

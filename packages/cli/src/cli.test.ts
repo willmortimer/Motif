@@ -524,7 +524,7 @@ describe("runInit", () => {
       await readFile(path.join(root, "motif/package.json"), "utf8"),
     ) as { dependencies?: unknown; motif?: { runtime?: string } };
     expect(pkg.dependencies).toBeUndefined();
-    expect(pkg.motif?.runtime).toBe("0.4.1");
+    expect(pkg.motif?.runtime).toBe("0.4.2");
   });
 
   it("capsule init copies agent skills and preserves edits on re-init", async () => {
@@ -1264,7 +1264,11 @@ describe("runDoctor", () => {
           key !== "typography" &&
           key !== "motifRuntimeVersion" &&
           key !== "pythonPath" &&
-          key !== "motifSvgPath",
+          key !== "motifSvgPath" &&
+          key !== "runtimePin" &&
+          key !== "runtimeSource" &&
+          key !== "runtimeRoot" &&
+          key !== "runtimeOverride",
       )
       .sort();
     expect(keys).toEqual(

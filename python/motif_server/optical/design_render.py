@@ -2,7 +2,7 @@
 
 Mirrors the JobRunner Node worker path (``packages/service/bin/worker.mjs``)
 without requiring a queued job. Returns PNG bytes for ``run_optical_study``.
-Does not edit design modules; overrides only travel as ``resolvedArgs``.
+Does not edit design modules; non-size overrides travel as ``argOverrides``.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ def design_render_png(
     selector: str,
     parameter: str,
     value: Any,
+    size: int | None = None,
     project_id: str | None = None,
 ) -> bytes:
     """Render one stop through the Node design.render worker; return PNG bytes."""
@@ -51,7 +52,11 @@ def design_render_png(
         raise PersistenceError("parameter is required", "invalid_request")
 
     param = parameter.strip()
-    canvas = _canvas_size(value) if _is_size_parameter(param) else _DEFAULT_CANVAS
+    canvas = (
+        _canvas_size(value)
+        if _is_size_parameter(param)
+        else _profile_size(size)
+    )
     request = _operation_request(
         root=root,
         selector=sel,
@@ -69,6 +74,7 @@ def make_design_render_callback(
     *,
     selector: str,
     parameter: str,
+    size: int | None = None,
     project_id: str | None = None,
 ):
     """Build a ``(value) -> bytes`` callback for ``run_optical_study``."""
@@ -79,6 +85,7 @@ def make_design_render_callback(
             selector=selector,
             parameter=parameter,
             value=value,
+            size=size,
             project_id=project_id,
         )
 
@@ -95,6 +102,18 @@ def _canvas_size(value: Any) -> int:
     return size
 
 
+def _profile_size(size: int | None) -> int:
+    if size is None:
+        return _DEFAULT_CANVAS
+    try:
+        value = int(size)
+    except (TypeError, ValueError):
+        return _DEFAULT_CANVAS
+    if value < 1:
+        return _DEFAULT_CANVAS
+    return value
+
+
 def _operation_request(
     *,
     root: Path,
@@ -105,16 +124,16 @@ def _operation_request(
     project_id: str,
 ) -> dict[str, Any]:
     # Size-like sweeps change the render profile only and keep variant.args.
-    # Other parameters send resolvedArgs={parameter: value}. The Node worker
-    # replaces the full arg map when resolvedArgs is present; multi-arg designs
-    # should inject a merge callback. Never rewrites the design module on disk.
+    # Other parameters send argOverrides={parameter: value} so the Node worker
+    # merges that one key onto the variant argument map. Never rewrites the
+    # design module on disk.
     parameters: dict[str, Any] = {
         "projectRoot": str(root.resolve()),
         "selector": selector,
         "formats": ["png"],
     }
     if not _is_size_parameter(parameter):
-        parameters["resolvedArgs"] = {parameter: value}
+        parameters["argOverrides"] = {parameter: value}
     return {
         "schemaVersion": 1,
         "projectId": project_id,
@@ -140,6 +159,7 @@ def _is_size_parameter(parameter: str) -> bool:
 
 
 def _repo_root() -> Path:
+    # Checkout-relative fallback only when MOTIF_NODE_WORKER is unset.
     # python/motif_server/optical/design_render.py -> repository root
     return Path(__file__).resolve().parents[3]
 
@@ -161,13 +181,12 @@ def _spawn_node_worker(request: dict[str, Any]) -> dict[str, Any]:
     node = os.environ.get("MOTIF_NODE", "node")
     env = os.environ.copy()
     env["NODE_NO_WARNINGS"] = "1"
-    # An installed runtime has no packages/ tree. MOTIF_NODE_WORKER points at
-    # the checkout worker; Node must run with that checkout as its cwd.
-    worker_root = (
-        script.resolve().parents[3]
-        if os.environ.get("MOTIF_NODE_WORKER")
-        else _repo_root()
-    )
+    # Prefer the worker script's checkout as cwd when MOTIF_NODE_WORKER is set.
+    # Do not assume parents[3] of this installed Python file is a git checkout.
+    if os.environ.get("MOTIF_NODE_WORKER"):
+        worker_root = script.resolve().parents[3]
+    else:
+        worker_root = _repo_root()
     try:
         completed = subprocess.run(
             [node, str(script)],

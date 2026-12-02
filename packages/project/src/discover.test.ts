@@ -1,16 +1,17 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
 import { DiscoveryReportSchema, PaletteColorSchema } from "@motif/contracts";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
-import {
-  discoverInventory,
-  encodeSolidPng,
-  extractPaletteFromImage,
-} from "./discover.ts";
+import { discoverInventory, extractPaletteFromImage } from "./discover.ts";
+
+const execFileAsync = promisify(execFile);
 
 const fixtureRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -47,11 +48,59 @@ describe("discoverInventory", () => {
     expect(ink?.original.length).toBeGreaterThan(0);
   });
 
-  it("honors .gitignore and skips ignored CSS", async () => {
-    const report = await discoverInventory({ root: fixtureRoot });
+  it("honors git check-ignore and skips ignored CSS", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "motif-discover-git-"));
+    await execFileAsync("git", ["init"], { cwd: dir });
+    await writeFile(path.join(dir, ".gitignore"), "ignored/\n", "utf8");
+    await writeFile(
+      path.join(dir, "tokens.css"),
+      ":root { --ink: #111111; --space: 16px; --fade: 200ms; --alias: var(--missing); }\n",
+      "utf8",
+    );
+    await mkdir(path.join(dir, "ignored"), { recursive: true });
+    await writeFile(
+      path.join(dir, "ignored", "hidden.css"),
+      ":root { --should-not-appear: #ff0000; }\n",
+      "utf8",
+    );
+
+    const report = await discoverInventory({ root: dir });
     expect(
       report.colors.some((color) => color.name === "should-not-appear"),
     ).toBe(false);
+    expect(report.colors.some((color) => color.name === "ink")).toBe(true);
+    expect(report.colors.some((color) => color.name === "space")).toBe(false);
+    expect(report.colors.some((color) => color.name === "fade")).toBe(false);
+    expect(report.colors.some((color) => color.name === "alias")).toBe(false);
+  });
+
+  it("respects discovery include paths and maxFileBytes", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "motif-discover-bound-"));
+    await mkdir(path.join(dir, "keep"), { recursive: true });
+    await mkdir(path.join(dir, "skip"), { recursive: true });
+    await writeFile(
+      path.join(dir, "keep", "tokens.css"),
+      ":root { --kept: #abcdef; }\n",
+      "utf8",
+    );
+    await writeFile(
+      path.join(dir, "skip", "tokens.css"),
+      ":root { --skipped: #123456; }\n",
+      "utf8",
+    );
+    await writeFile(
+      path.join(dir, "keep", "huge.css"),
+      `:root { --too-big: #000000; }\n${"x".repeat(64)}`,
+      "utf8",
+    );
+
+    const report = await discoverInventory({
+      root: dir,
+      discovery: { include: ["keep"], maxFileBytes: 40 },
+    });
+    expect(report.colors.some((color) => color.name === "kept")).toBe(true);
+    expect(report.colors.some((color) => color.name === "skipped")).toBe(false);
+    expect(report.colors.some((color) => color.name === "too-big")).toBe(false);
   });
 });
 
@@ -59,14 +108,16 @@ describe("extractPaletteFromImage", () => {
   it("returns observed colors from a generated PNG and does not mix kinds", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "motif-discover-"));
     const pngPath = path.join(dir, "swatch.png");
-    const png = encodeSolidPng({
-      width: 4,
-      height: 4,
-      r: 23,
-      g: 27,
-      b: 32,
-    });
-    await writeFile(pngPath, png);
+    await sharp({
+      create: {
+        width: 4,
+        height: 4,
+        channels: 3,
+        background: { r: 23, g: 27, b: 32 },
+      },
+    })
+      .png()
+      .toFile(pngPath);
 
     const observed = await extractPaletteFromImage(pngPath);
     expect(observed.length).toBeGreaterThan(0);

@@ -1,0 +1,21 @@
+{
+  "contract": "ObservationResult",
+  "expectedHash": "248b21aaed13702c57da879eb4b808bfbf9066902d8bb3f4169b221057a06dfb",
+  "payload": {
+    "schemaVersion": 1,
+    "selector": "mark/default",
+    "kind": "artwork",
+    "width": 768,
+    "artifactSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "revisionHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "measurements": [
+      {
+        "name": "ink-centroid",
+        "value": 0,
+        "unit": "ratio",
+        "certainty": "raster",
+        "detail": {}
+      }
+    ]
+  }
+}

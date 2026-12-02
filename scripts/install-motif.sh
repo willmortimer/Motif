@@ -1,145 +1,333 @@
 #!/usr/bin/env bash
-# install-motif.sh — provision a checkout-independent Motif runtime.
+# install-motif.sh — provision a checkout-independent Motif runtime (0.4.2).
 #
 # Destination (default):
-#   ~/.local/share/motif/versions/0.4.1
+#   ~/.local/share/motif/versions/0.4.2
 #
 # Layout written:
-#   <runtime>/python/          synced Motif Python package (no .venv)
-#   <runtime>/bin/motif-svg    release binary (when cargo build succeeds)
-#   <runtime>/gallery/         placeholder for built gallery assets
-#   <runtime>/runtime.json     RuntimeManifest (schemaVersion 1)
+#   <runtime>/runtime.json
+#   <runtime>/node/packages + <runtime>/node/node_modules
+#   <runtime>/python/motif_server + <runtime>/python/.venv
+#   <runtime>/bin/motif-svg
+#   <runtime>/gallery/
 #
-# This script does NOT publish to npm. It does NOT require the caller to set
-# PYTHONPATH — `motif serve` / the CLI set PYTHONPATH to <runtime>/python.
+# Stages under versions/.staging-<pin> and renames into versions/<pin>.
+# Never installs into the live pin in place. Never rewrites a published 0.4.1 tree.
 #
-# Safe to re-run: python/ is re-synced; runtime.json is rewritten; cargo
-# rebuilds overwrite bin/motif-svg when a build is available.
-#
-# After this script (or when uv/cargo are missing), the operator should:
-#   uv sync --project <runtime>/python
-#   cargo build --release --manifest-path native/motif-svg/Cargo.toml
-#   cp native/motif-svg/target/release/motif-svg <runtime>/bin/motif-svg
+# Also installs ~/.local/bin/motif (global launcher). That wrapper sets MOTIF_RUNTIME,
+# MOTIF_SVG, MOTIF_NODE_WORKER, MOTIF_VERSION, MOTIF_LAUNCHER=global, and MOTIF_PYTHON
+# from runtime.json, then execs the runtime's Node CLI. It does not fall back to a
+# git checkout.
 #
 # Optional env:
-#   MOTIF_VERSION   pin under versions/ (default 0.4.1)
-#   MOTIF_RUNTIME   override destination root entirely
+#   MOTIF_VERSION   pin under versions/ (default 0.4.2)
 #   MOTIF_REPO      Motif checkout to sync from (default: parent of scripts/)
+#   MOTIF_SKIP_WRAPPER  if set, skip installing ~/.local/bin/motif
 
 set -euo pipefail
 
-PIN="${MOTIF_VERSION:-0.4.1}"
+PIN="${MOTIF_VERSION:-0.4.2}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${MOTIF_REPO:-$SCRIPT_DIR/..}" && pwd)"
+VERSIONS_DIR="${HOME}/.local/share/motif/versions"
+STAGING="${VERSIONS_DIR}/.staging-${PIN}"
+FINAL="${VERSIONS_DIR}/${PIN}"
+WRAPPER_PATH="${HOME}/.local/bin/motif"
+
+# Workspace packages required for CLI, MCP, worker, and gallery (and their @motif imports).
+REQUIRED_NODE_PACKAGES=(
+  cache
+  cli
+  contracts
+  core
+  gallery
+  geometry
+  identity
+  inspector
+  mcp
+  motif
+  project
+  renderer
+  service
+  svg-document
+  theme
+  ui
+  vite-plugin
+)
+
+die() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+if [[ "${PIN}" == "0.4.1" ]]; then
+  die "refusing to rewrite published runtime 0.4.1; install pin 0.4.2 (or newer) instead"
+fi
 
 if [[ -n "${MOTIF_RUNTIME:-}" ]]; then
-  mkdir -p "${MOTIF_RUNTIME}"
-  RUNTIME_ROOT="$(cd "${MOTIF_RUNTIME}" && pwd)"
-else
-  RUNTIME_ROOT="${HOME}/.local/share/motif/versions/${PIN}"
-  mkdir -p "${RUNTIME_ROOT}"
-  RUNTIME_ROOT="$(cd "${RUNTIME_ROOT}" && pwd)"
+  die "MOTIF_RUNTIME must not be set during install (refusing in-place live installs); unset it and re-run"
 fi
 
-PYTHON_SRC="${REPO_ROOT}/python"
-NATIVE_MANIFEST="${REPO_ROOT}/native/motif-svg/Cargo.toml"
-NATIVE_BIN="${REPO_ROOT}/native/motif-svg/target/release/motif-svg"
-
-if [[ ! -f "${PYTHON_SRC}/motif_server/__init__.py" ]]; then
-  echo "error: Motif python package not found at ${PYTHON_SRC}" >&2
-  echo "       Set MOTIF_REPO to a Motif checkout, or run from the Motif tree." >&2
-  exit 1
+if [[ ! -f "${REPO_ROOT}/python/motif_server/__init__.py" ]]; then
+  die "Motif python package not found at ${REPO_ROOT}/python (set MOTIF_REPO to a Motif checkout)"
 fi
+
+if [[ ! -f "${REPO_ROOT}/pnpm-lock.yaml" ]]; then
+  die "pnpm-lock.yaml missing at ${REPO_ROOT}"
+fi
+
+if [[ ! -f "${REPO_ROOT}/python/uv.lock" ]]; then
+  die "python/uv.lock missing at ${REPO_ROOT}/python"
+fi
+
+command -v pnpm >/dev/null 2>&1 || die "pnpm is required"
+command -v uv >/dev/null 2>&1 || die "uv is required"
+command -v cargo >/dev/null 2>&1 || die "cargo is required"
+command -v rsync >/dev/null 2>&1 || die "rsync is required"
+command -v python3 >/dev/null 2>&1 || die "python3 is required"
+
+SOURCE_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
+if [[ -z "${SOURCE_COMMIT}" ]]; then
+  SOURCE_COMMIT="9b00d4fca2d38a8287ac5e0b2304ad4bfcb3e3b3"
+fi
+
+NODE_MAJOR="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo "24")"
+PYTHON_VERSION="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo "3.14")"
 
 echo "Motif runtime install"
 echo "  pin:      ${PIN}"
 echo "  repo:     ${REPO_ROOT}"
-echo "  runtime:  ${RUNTIME_ROOT}"
+echo "  staging:  ${STAGING}"
+echo "  final:    ${FINAL}"
+echo "  commit:   ${SOURCE_COMMIT}"
 echo
 
-mkdir -p "${RUNTIME_ROOT}/python" "${RUNTIME_ROOT}/bin" "${RUNTIME_ROOT}/gallery"
+rm -rf "${STAGING}"
+mkdir -p "${STAGING}/bin" "${STAGING}/gallery" "${STAGING}/node/packages" "${STAGING}/python"
 
-echo "==> Syncing python package → ${RUNTIME_ROOT}/python"
-if command -v rsync >/dev/null 2>&1; then
-  rsync -a --delete \
-    --exclude '.venv/' \
-    --exclude '__pycache__/' \
-    --exclude '*.pyc' \
-    --exclude '.pytest_cache/' \
-    --exclude '.ruff_cache/' \
-    "${PYTHON_SRC}/" "${RUNTIME_ROOT}/python/"
-else
-  # Portable fallback (safe re-run): replace tree except an existing .venv.
-  if [[ -d "${RUNTIME_ROOT}/python/.venv" ]]; then
-    TMP_VENV="$(mktemp -d "${TMPDIR:-/tmp}/motif-venv.XXXXXX")"
-    mv "${RUNTIME_ROOT}/python/.venv" "${TMP_VENV}/.venv"
-  else
-    TMP_VENV=""
-  fi
-  rm -rf "${RUNTIME_ROOT}/python"
-  mkdir -p "${RUNTIME_ROOT}/python"
-  cp -R "${PYTHON_SRC}/." "${RUNTIME_ROOT}/python/"
-  rm -rf \
-    "${RUNTIME_ROOT}/python/.venv" \
-    "${RUNTIME_ROOT}/python/.pytest_cache" \
-    "${RUNTIME_ROOT}/python/.ruff_cache"
-  find "${RUNTIME_ROOT}/python" -type d -name '__pycache__' -prune -exec rm -rf {} + 2>/dev/null || true
-  if [[ -n "${TMP_VENV}" && -d "${TMP_VENV}/.venv" ]]; then
-    mv "${TMP_VENV}/.venv" "${RUNTIME_ROOT}/python/.venv"
-    rm -rf "${TMP_VENV}"
-  fi
+echo "==> Syncing python package → ${STAGING}/python"
+rsync -a \
+  --exclude '.venv/' \
+  --exclude '__pycache__/' \
+  --exclude '*.pyc' \
+  --exclude '.pytest_cache/' \
+  --exclude '.ruff_cache/' \
+  "${REPO_ROOT}/python/" "${STAGING}/python/"
+
+echo "==> uv sync --locked"
+(
+  cd "${STAGING}/python"
+  uv sync --locked
+)
+
+echo "==> Copying Node workspace → ${STAGING}/node"
+cp "${REPO_ROOT}/package.json" "${STAGING}/node/package.json"
+cp "${REPO_ROOT}/pnpm-lock.yaml" "${STAGING}/node/pnpm-lock.yaml"
+cp "${REPO_ROOT}/pnpm-workspace.yaml" "${STAGING}/node/pnpm-workspace.yaml"
+# Package tsconfigs extend ../../tsconfig.base.json. From node/packages/* that
+# file is node/tsconfig.base.json. The gallery dev server fails its scan without it.
+cp "${REPO_ROOT}/tsconfig.base.json" "${STAGING}/node/tsconfig.base.json"
+
+for pkg in "${REQUIRED_NODE_PACKAGES[@]}"; do
+  src="${REPO_ROOT}/packages/${pkg}"
+  [[ -d "${src}" ]] || die "required package missing: packages/${pkg}"
+done
+
+# Copy every packages/* tree so the frozen lockfile importers resolve. Required
+# packages above are the closure Motif actually launches; others ship as source too.
+rsync -a \
+  --exclude 'node_modules/' \
+  --exclude 'dist/' \
+  --exclude 'coverage/' \
+  --exclude '.turbo/' \
+  --exclude '__pycache__/' \
+  "${REPO_ROOT}/packages/" "${STAGING}/node/packages/"
+
+# examples/* are lockfile importers — stub package.json only (not full example trees).
+if [[ -d "${REPO_ROOT}/examples" ]]; then
+  mkdir -p "${STAGING}/node/examples"
+  python3 - <<'PY' "${REPO_ROOT}" "${STAGING}/node"
+import json, os, sys
+repo, node_root = sys.argv[1], sys.argv[2]
+examples_src = os.path.join(repo, "examples")
+examples_dst = os.path.join(node_root, "examples")
+for name in sorted(os.listdir(examples_src)):
+    pkg_json = os.path.join(examples_src, name, "package.json")
+    if not os.path.isfile(pkg_json):
+        continue
+    data = json.load(open(pkg_json, encoding="utf-8"))
+    stub_dir = os.path.join(examples_dst, name)
+    os.makedirs(stub_dir, exist_ok=True)
+    stub = {
+        "name": data.get("name", f"@motif/example-{name}"),
+        "version": data.get("version", "0.0.0"),
+        "private": True,
+        "description": "Runtime stub for frozen lockfile.",
+    }
+    for key in (
+        "dependencies",
+        "devDependencies",
+        "peerDependencies",
+        "peerDependenciesMeta",
+        "optionalDependencies",
+    ):
+        if key in data:
+            stub[key] = data[key]
+    out = os.path.join(stub_dir, "package.json")
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump(stub, fh, indent=2)
+        fh.write("\n")
+PY
 fi
 
-echo
-echo "==> Python dependencies"
-echo "    CLI sets PYTHONPATH=${RUNTIME_ROOT}/python — you do not need to export it."
-if command -v uv >/dev/null 2>&1; then
-  echo "    Running: uv sync --project ${RUNTIME_ROOT}/python"
-  uv sync --project "${RUNTIME_ROOT}/python"
-else
-  echo "    uv not found. Run:"
-  echo "      uv sync --project ${RUNTIME_ROOT}/python"
+# apps/* may be listed in the workspace; keep an empty docs placeholder if present.
+if [[ -d "${REPO_ROOT}/apps" ]]; then
+  mkdir -p "${STAGING}/node/apps"
+  rsync -a --exclude 'node_modules/' "${REPO_ROOT}/apps/" "${STAGING}/node/apps/"
 fi
 
-echo
-echo "==> motif-svg (native)"
-if [[ -f "${NATIVE_MANIFEST}" ]] && command -v cargo >/dev/null 2>&1; then
-  echo "    Running: cargo build --release --manifest-path ${NATIVE_MANIFEST}"
-  cargo build --release --manifest-path "${NATIVE_MANIFEST}"
-  if [[ -f "${NATIVE_BIN}" ]]; then
-    cp "${NATIVE_BIN}" "${RUNTIME_ROOT}/bin/motif-svg"
-    chmod +x "${RUNTIME_ROOT}/bin/motif-svg"
-    echo "    Installed ${RUNTIME_ROOT}/bin/motif-svg"
-  else
-    echo "    warning: expected binary missing at ${NATIVE_BIN}" >&2
-  fi
-else
-  echo "    cargo or native crate missing. Build and copy manually:"
-  echo "      cargo build --release --manifest-path ${REPO_ROOT}/native/motif-svg/Cargo.toml"
-  echo "      cp ${REPO_ROOT}/native/motif-svg/target/release/motif-svg ${RUNTIME_ROOT}/bin/motif-svg"
-  if [[ -f "${NATIVE_BIN}" ]]; then
-    cp "${NATIVE_BIN}" "${RUNTIME_ROOT}/bin/motif-svg"
-    chmod +x "${RUNTIME_ROOT}/bin/motif-svg"
-    echo "    Copied existing ${NATIVE_BIN}"
-  fi
-fi
+echo "==> pnpm install --frozen-lockfile (in node/)"
+(
+  cd "${STAGING}/node"
+  pnpm install --frozen-lockfile
+)
 
-MANIFEST_PATH="${RUNTIME_ROOT}/runtime.json"
-cat > "${MANIFEST_PATH}" <<EOF
-{
+echo "==> motif-svg (cargo build --release --locked)"
+NATIVE_MANIFEST="${REPO_ROOT}/native/motif-svg/Cargo.toml"
+NATIVE_BIN="${REPO_ROOT}/native/motif-svg/target/release/motif-svg"
+cargo build --release --locked --manifest-path "${NATIVE_MANIFEST}"
+[[ -f "${NATIVE_BIN}" ]] || die "expected binary missing at ${NATIVE_BIN}"
+cp "${NATIVE_BIN}" "${STAGING}/bin/motif-svg"
+chmod +x "${STAGING}/bin/motif-svg"
+
+echo "==> Gallery entry"
+rsync -a \
+  --exclude 'node_modules/' \
+  --exclude 'dist/' \
+  --exclude 'coverage/' \
+  "${REPO_ROOT}/packages/gallery/" "${STAGING}/gallery/"
+
+WORKER_REL="node/packages/service/bin/worker.mjs"
+PYTHON_REL="python/.venv/bin/python"
+MOTIF_SVG_REL="bin/motif-svg"
+GALLERY_REL="gallery"
+NODE_ROOT_REL="node"
+
+require_path() {
+  local rel="$1"
+  local abs="${STAGING}/${rel}"
+  [[ -e "${abs}" ]] || die "required runtime path missing before manifest: ${rel}"
+}
+
+require_path "${PYTHON_REL}"
+require_path "${MOTIF_SVG_REL}"
+require_path "node/node_modules"
+require_path "${WORKER_REL}"
+require_path "${GALLERY_REL}"
+[[ -f "${STAGING}/gallery/index.html" || -f "${STAGING}/gallery/package.json" ]] \
+  || die "gallery entry missing (index.html or package.json)"
+
+MANIFEST_PATH="${STAGING}/runtime.json"
+python3 - <<PY
+import json
+manifest = {
   "schemaVersion": 1,
   "version": "${PIN}",
-  "python": "python/.venv/bin/python",
-  "motifSvg": "bin/motif-svg",
-  "gallery": "gallery"
+  "python": "${PYTHON_REL}",
+  "motifSvg": "${MOTIF_SVG_REL}",
+  "gallery": "${GALLERY_REL}",
+  "nodeRoot": "${NODE_ROOT_REL}",
+  "worker": "${WORKER_REL}",
+  "sourceCommit": "${SOURCE_COMMIT}",
+  "componentVersions": {
+    "node": "${NODE_MAJOR}",
+    "python": "${PYTHON_VERSION}",
+  },
 }
+path = "${MANIFEST_PATH}"
+with open(path, "w", encoding="utf-8") as fh:
+  json.dump(manifest, fh, indent=2)
+  fh.write("\n")
+print(f"Wrote {path}")
+PY
+
+echo "==> Publishing ${STAGING} → ${FINAL}"
+mkdir -p "${VERSIONS_DIR}"
+# Replace the pin directory via staging rename (never mutate the live tree in place).
+if [[ -e "${FINAL}" ]]; then
+  OLD_BACKUP="${VERSIONS_DIR}/.prev-${PIN}.$$"
+  mv "${FINAL}" "${OLD_BACKUP}"
+  if ! mv "${STAGING}" "${FINAL}"; then
+    mv "${OLD_BACKUP}" "${FINAL}"
+    die "failed to publish staging runtime to ${FINAL}"
+  fi
+  rm -rf "${OLD_BACKUP}"
+else
+  mv "${STAGING}" "${FINAL}"
+fi
+
+RUNTIME_ROOT="${FINAL}"
+
+if [[ -z "${MOTIF_SKIP_WRAPPER:-}" ]]; then
+  echo "==> Installing global launcher ${WRAPPER_PATH}"
+  mkdir -p "$(dirname "${WRAPPER_PATH}")"
+  cat > "${WRAPPER_PATH}" <<EOF
+#!/usr/bin/env bash
+# Motif global launcher — checkout-independent. Generated by scripts/install-motif.sh.
+set -euo pipefail
+RUNTIME_ROOT="${RUNTIME_ROOT}"
+MANIFEST="\${RUNTIME_ROOT}/runtime.json"
+if [[ ! -f "\${MANIFEST}" ]]; then
+  echo "error: Motif runtime manifest missing at \${MANIFEST}" >&2
+  echo "       Re-run scripts/install-motif.sh" >&2
+  exit 1
+fi
+read_manifest_field() {
+  local key="\$1"
+  python3 - "\$MANIFEST" "\$key" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+key = sys.argv[2]
+value = manifest.get(key)
+if not isinstance(value, str) or not value:
+    raise SystemExit(f"missing manifest field: {key}")
+print(value)
+PY
+}
+MOTIF_SVG_REL="\$(read_manifest_field motifSvg)"
+WORKER_REL="\$(read_manifest_field worker)"
+PYTHON_REL="\$(read_manifest_field python)"
+VERSION="\$(read_manifest_field version)"
+resolve_abs() {
+  local rel="\$1"
+  if [[ "\$rel" = /* ]]; then
+    printf '%s\n' "\$rel"
+  else
+    printf '%s\n' "\${RUNTIME_ROOT}/\${rel}"
+  fi
+}
+export MOTIF_RUNTIME="\${RUNTIME_ROOT}"
+export MOTIF_VERSION="\${VERSION}"
+export MOTIF_LAUNCHER="global"
+export MOTIF_SVG="\$(resolve_abs "\${MOTIF_SVG_REL}")"
+export MOTIF_NODE_WORKER="\$(resolve_abs "\${WORKER_REL}")"
+export MOTIF_PYTHON="\$(resolve_abs "\${PYTHON_REL}")"
+CLI_BIN="\${RUNTIME_ROOT}/node/packages/cli/bin/motif.mjs"
+if [[ ! -f "\${CLI_BIN}" ]]; then
+  echo "error: Motif CLI missing at \${CLI_BIN}" >&2
+  exit 1
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "error: node is required to run Motif" >&2
+  exit 1
+fi
+exec node "\${CLI_BIN}" "\$@"
 EOF
+  chmod +x "${WRAPPER_PATH}"
+fi
 
 echo
-echo "==> Wrote ${MANIFEST_PATH}"
+echo "Done. Runtime published at ${RUNTIME_ROOT}"
+echo "  launcher: ${WRAPPER_PATH}"
+echo "  MOTIF_RUNTIME is set by the launcher; do not point tools at a git checkout."
 echo
-echo "Done. Use without remembering PYTHONPATH:"
-echo "  export MOTIF_RUNTIME=${RUNTIME_ROOT}   # optional; pin ${PIN} is auto-discovered"
-echo "  motif serve"
-echo
-echo "This installer never publishes to npm."

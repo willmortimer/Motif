@@ -63,7 +63,7 @@ export const PACKAGE_JSON = `{
 export const CAPSULE_PACKAGE_JSON = `{
   "private": true,
   "motif": {
-    "runtime": "0.4.1"
+    "runtime": "0.4.2"
   }
 }
 `;

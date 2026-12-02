@@ -58,9 +58,13 @@ from motif_server.contracts.models import (
     DiscoveryReport,
     IdentityRequirements,
     ObservationRequest,
+    ObservationResult,
+    OpticalStudyRequest,
     ReferencePack,
     ReferenceRecord,
     RuntimeManifest,
+    ServiceHealth,
+    StudyContactSheet,
 )
 from motif_server.contracts.revision import design_revision_hash, render_identity_hash, revision_hash
 
@@ -107,9 +111,13 @@ __all__ = [
     "DiscoveryReport",
     "IdentityRequirements",
     "ObservationRequest",
+    "ObservationResult",
+    "OpticalStudyRequest",
     "ReferencePack",
     "ReferenceRecord",
     "RuntimeManifest",
+    "ServiceHealth",
+    "StudyContactSheet",
     "MoveSegment",
     "OperationReceipt",
     "OperationRequest",
