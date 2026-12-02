@@ -729,6 +729,7 @@ export const DiscoveryReportSchema = z
   .object({
     schemaVersion: schemaVersionLiteral,
     projectRoot: z.string(),
+    hostRoot: z.string().optional(),
     readOnly: z.literal(true),
     assets: z.array(z.string()),
     colors: z.array(PaletteColorSchema),

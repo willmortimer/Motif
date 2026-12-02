@@ -4,7 +4,7 @@ import {
   bytesToBase64,
   fetchServiceBytes,
   fetchServiceJson,
-  postServiceJson,
+  serviceBaseUrl,
   toolPayload,
   toolPayloadWithImage,
 } from "./service.ts";
@@ -70,7 +70,9 @@ export async function observeViaSelector(args: ObserveViaSelectorArgs) {
   }
 
   const projectRoot = path.resolve(args.root ?? process.cwd());
-  const result = await postServiceJson("/api/v1/observations/generate", {
+  // Local POST so HTTP 400 JSON `code` (e.g. observation_unavailable) is kept;
+  // the shared client maps all 4xx to http_error without reading the body.
+  const result = await postObservationGenerate({
     schemaVersion: 1,
     projectRoot,
     selector,
@@ -196,6 +198,63 @@ function readArtifactDigest(data: Record<string, unknown>): string | null {
     return data.artifactId;
   }
   return null;
+}
+
+type ObservationGenerateResult =
+  | { ok: true; data: unknown }
+  | { ok: false; code: string; error: string };
+
+/**
+ * POST /api/v1/observations/generate, preserving JSON error `code` on 4xx.
+ * Unavailable kinds must not fetch or attach a PNG.
+ */
+async function postObservationGenerate(
+  body: unknown,
+): Promise<ObservationGenerateResult> {
+  const url = `${serviceBaseUrl()}/api/v1/observations/generate`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, code: "service_unavailable", error: message };
+  }
+
+  let parsed: unknown = null;
+  try {
+    parsed = await response.json();
+  } catch (error) {
+    if (!response.ok) {
+      return {
+        ok: false,
+        code: "http_error",
+        error: `HTTP ${response.status} from ${url}`,
+      };
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, code: "service_unavailable", error: message };
+  }
+
+  if (!response.ok) {
+    const row =
+      parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    return {
+      ok: false,
+      code: typeof row?.code === "string" ? row.code : "http_error",
+      error:
+        typeof row?.error === "string"
+          ? row.error
+          : `HTTP ${response.status} from ${url}`,
+    };
+  }
+
+  return { ok: true, data: parsed };
 }
 
 /**

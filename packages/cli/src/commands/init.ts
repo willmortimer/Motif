@@ -136,7 +136,14 @@ async function ensureGitignore(
 ): Promise<void> {
   const relativePath = ".gitignore";
   const absolutePath = path.join(projectRoot, relativePath);
-  const required = [".motif/cache/", ".motif/tmp/"];
+  const required = [
+    "node_modules/",
+    ".motif/cache/",
+    ".motif/tmp/",
+    ".motif/objects/",
+    ".motif/motif.sqlite",
+    ".motif/output/",
+  ];
 
   if (!(await pathExists(absolutePath))) {
     await writeFile(absolutePath, GITIGNORE, "utf8");

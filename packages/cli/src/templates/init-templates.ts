@@ -42,8 +42,12 @@ export const Default = defineVariant({
 `;
 
 export const GITIGNORE = `# Motif generated workspaces
+node_modules/
 .motif/cache/
 .motif/tmp/
+.motif/objects/
+.motif/motif.sqlite
+.motif/output/
 `;
 
 export const PACKAGE_JSON = `{

@@ -102,6 +102,51 @@ describe("discoverInventory", () => {
     expect(report.colors.some((color) => color.name === "skipped")).toBe(false);
     expect(report.colors.some((color) => color.name === "too-big")).toBe(false);
   });
+
+  it("scans hostRoot with include and keeps asset paths host-relative", async () => {
+    const host = await mkdtemp(path.join(tmpdir(), "motif-discover-host-"));
+    const capsule = path.join(host, "motif");
+    await mkdir(path.join(host, "assets"), { recursive: true });
+    await mkdir(path.join(host, "secret"), { recursive: true });
+    await mkdir(capsule, { recursive: true });
+    await writeFile(
+      path.join(host, "assets", "mark.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg"/>',
+      "utf8",
+    );
+    await writeFile(
+      path.join(host, "secret", "secret.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg"/>',
+      "utf8",
+    );
+
+    const report = await discoverInventory({
+      root: capsule,
+      discovery: { hostRoot: "..", include: ["assets/**"] },
+    });
+
+    DiscoveryReportSchema.parse(report);
+    expect(report.projectRoot).toBe(capsule);
+    expect(report.hostRoot).toBe(host);
+    expect(report.assets).toContain("assets/mark.svg");
+    expect(report.assets).not.toContain("secret/secret.svg");
+    expect(
+      report.assets.every((asset) => !asset.includes("secret.svg")),
+    ).toBe(true);
+  });
+
+  it("requires include when hostRoot is set", async () => {
+    const host = await mkdtemp(path.join(tmpdir(), "motif-discover-host-"));
+    const capsule = path.join(host, "motif");
+    await mkdir(capsule, { recursive: true });
+
+    await expect(
+      discoverInventory({
+        root: capsule,
+        discovery: { hostRoot: ".." },
+      }),
+    ).rejects.toThrow(/hostRoot requires include/);
+  });
 });
 
 describe("extractPaletteFromImage", () => {

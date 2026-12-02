@@ -61,13 +61,17 @@ export async function discoverInventory(
   const projectRoot = path.resolve(options.root);
   const mode = options.mode ?? "all";
   const discovery = resolveDiscoveryConfig(options);
-  const files = await listCandidateFiles(projectRoot, discovery);
+  const { files, hostRoot: hostRootAbsolute } = await listCandidateFiles(
+    projectRoot,
+    discovery,
+  );
+  const scanRoot = hostRootAbsolute ?? projectRoot;
 
   const assets: string[] = [];
   const colors: PaletteColor[] = [];
 
   for (const relativePath of files) {
-    const absolutePath = path.join(projectRoot, relativePath);
+    const absolutePath = path.join(scanRoot, relativePath);
     const ext = fileExtension(relativePath);
 
     if (mode !== "tokens" && ASSET_EXTENSIONS.has(ext)) {
@@ -101,6 +105,9 @@ export async function discoverInventory(
   return {
     schemaVersion: SCHEMA_VERSION,
     projectRoot,
+    ...(hostRootAbsolute !== undefined
+      ? { hostRoot: hostRootAbsolute }
+      : {}),
     readOnly: true,
     assets: mode === "tokens" ? [] : assets,
     colors: mode === "assets" ? [] : colors,
@@ -122,8 +129,16 @@ export async function discoverTokens(root: string): Promise<PaletteColor[]> {
 /**
  * Inspect discovered source palette colors without adopting them.
  */
-export async function inspectPalette(root: string): Promise<PaletteColor[]> {
-  return discoverTokens(root);
+export async function inspectPalette(
+  root: string,
+  options?: Pick<DiscoverOptions, "config" | "discovery">,
+): Promise<PaletteColor[]> {
+  const report = await discoverInventory({
+    root,
+    mode: "tokens",
+    ...options,
+  });
+  return [...report.colors];
 }
 
 /**
@@ -233,14 +248,25 @@ function resolveDiscoveryConfig(options: DiscoverOptions): MotifDiscoveryConfig 
   return options.discovery ?? options.config?.discovery ?? {};
 }
 
+interface ListCandidateFilesResult {
+  readonly files: string[];
+  readonly hostRoot?: string;
+}
+
 async function listCandidateFiles(
   projectRoot: string,
   discovery: MotifDiscoveryConfig,
-): Promise<string[]> {
+): Promise<ListCandidateFilesResult> {
+  const hostRootAbsolute = await resolveOptionalHostRoot(
+    projectRoot,
+    discovery,
+  );
+  const scanRoot = hostRootAbsolute ?? projectRoot;
+
   const maxFileBytes = discovery.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   const patterns = buildGlobPatterns(discovery.include);
   const matches = await glob(patterns, {
-    cwd: projectRoot,
+    cwd: scanRoot,
     absolute: false,
     onlyFiles: true,
     dot: true,
@@ -250,12 +276,15 @@ async function listCandidateFiles(
   const posixMatches = matches
     .map((entry) => toPosix(entry))
     .filter((relativePath) => !isEnvPath(relativePath))
-    .filter((relativePath) => !isHardSkippedSegment(relativePath));
+    .filter((relativePath) => !isHardSkippedSegment(relativePath))
+    .filter((relativePath) =>
+      isPathUnderRoot(scanRoot, path.join(scanRoot, relativePath)),
+    );
 
   const sized: string[] = [];
   for (const relativePath of posixMatches) {
     try {
-      const fileStat = await stat(path.join(projectRoot, relativePath));
+      const fileStat = await stat(path.join(scanRoot, relativePath));
       if (!fileStat.isFile() || fileStat.size > maxFileBytes) {
         continue;
       }
@@ -265,10 +294,68 @@ async function listCandidateFiles(
     }
   }
 
-  const ignored = await gitIgnoredPaths(projectRoot, sized);
-  return sized
+  const ignored = await gitIgnoredPaths(scanRoot, sized);
+  const files = sized
     .filter((relativePath) => !ignored.has(relativePath))
     .sort((a, b) => a.localeCompare(b));
+
+  return hostRootAbsolute !== undefined
+    ? { files, hostRoot: hostRootAbsolute }
+    : { files };
+}
+
+async function resolveOptionalHostRoot(
+  projectRoot: string,
+  discovery: MotifDiscoveryConfig,
+): Promise<string | undefined> {
+  const hostRoot = discovery.hostRoot;
+  if (hostRoot === undefined) {
+    return undefined;
+  }
+
+  if (hostRoot.length === 0) {
+    throw new Error("hostRoot must not be empty");
+  }
+
+  if (isAbsoluteHostRoot(hostRoot)) {
+    throw new Error("hostRoot must be relative to the Motif project root");
+  }
+
+  const nonEmptyIncludes =
+    discovery.include
+      ?.map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0) ?? [];
+  if (nonEmptyIncludes.length === 0) {
+    throw new Error("hostRoot requires include");
+  }
+
+  const resolved = path.resolve(projectRoot, hostRoot);
+  let hostStat;
+  try {
+    hostStat = await stat(resolved);
+  } catch {
+    throw new Error(`hostRoot is not a directory: ${hostRoot}`);
+  }
+  if (!hostStat.isDirectory()) {
+    throw new Error(`hostRoot is not a directory: ${hostRoot}`);
+  }
+
+  return resolved;
+}
+
+function isAbsoluteHostRoot(value: string): boolean {
+  if (path.isAbsolute(value)) {
+    return true;
+  }
+  return /^[A-Za-z]:[/\\]/.test(value);
+}
+
+function isPathUnderRoot(root: string, absolutePath: string): boolean {
+  const relative = path.relative(root, absolutePath);
+  return (
+    relative === "" ||
+    (!relative.startsWith("..") && !path.isAbsolute(relative))
+  );
 }
 
 function buildGlobPatterns(include: string[] | undefined): string[] {

@@ -658,6 +658,7 @@ class PaletteColor(_StrictModel):
 class DiscoveryReport(_StrictModel):
     schemaVersion: SchemaVersion
     projectRoot: str
+    hostRoot: str | None = None
     readOnly: Literal[True]
     assets: list[str]
     colors: list[PaletteColor]

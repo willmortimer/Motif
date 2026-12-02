@@ -12,6 +12,7 @@ import binascii
 import json
 import os
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,18 @@ _DEFAULT_CANVAS = 256
 _WORKER_TIMEOUT_SECONDS = 120.0
 
 
+@dataclass(frozen=True)
+class DesignRenderResult:
+    """Typed ``design.render`` outcome from a single Node worker spawn."""
+
+    png_bytes: bytes
+    revision_hash: str
+    render_identity: str | None
+    renderer_metadata: tuple[str, ...]
+    diagnostics: tuple[str, ...]
+    construction: dict[str, Any] | None
+
+
 def selector_for_design(design_id: str) -> str:
     """Accept ``design/variant`` or treat a bare id as ``{id}/primary``."""
     text = design_id.strip()
@@ -34,7 +47,7 @@ def selector_for_design(design_id: str) -> str:
     return f"{text}/primary"
 
 
-def design_render_png(
+def design_render(
     project_root: Path | str,
     *,
     selector: str,
@@ -42,8 +55,8 @@ def design_render_png(
     value: Any,
     size: int | None = None,
     project_id: str | None = None,
-) -> bytes:
-    """Render one stop through the Node design.render worker; return PNG bytes."""
+) -> DesignRenderResult:
+    """Render once through the Node worker; return PNG + identity metadata."""
     root = resolve_project_root(project_root)
     sel = selector.strip()
     if sel == "":
@@ -66,7 +79,43 @@ def design_render_png(
         project_id=project_id or root.name or "project",
     )
     envelope = _spawn_node_worker(request)
-    return _png_from_envelope(envelope)
+    png = _png_from_envelope(envelope)
+    diagnostics_raw = envelope.get("diagnostics")
+    diagnostics_list: list[str] = []
+    if isinstance(diagnostics_raw, list):
+        diagnostics_list = [item for item in diagnostics_raw if isinstance(item, str)]
+    revision_hash, render_identity, renderer_metadata = _identities_from_diagnostics(
+        diagnostics_list
+    )
+    construction = _construction_from_outputs(envelope.get("outputs"))
+    return DesignRenderResult(
+        png_bytes=png,
+        revision_hash=revision_hash,
+        render_identity=render_identity,
+        renderer_metadata=renderer_metadata,
+        diagnostics=tuple(diagnostics_list),
+        construction=construction,
+    )
+
+
+def design_render_png(
+    project_root: Path | str,
+    *,
+    selector: str,
+    parameter: str,
+    value: Any,
+    size: int | None = None,
+    project_id: str | None = None,
+) -> bytes:
+    """Render one stop through the Node design.render worker; return PNG bytes."""
+    return design_render(
+        project_root,
+        selector=selector,
+        parameter=parameter,
+        value=value,
+        size=size,
+        project_id=project_id,
+    ).png_bytes
 
 
 def make_design_render_callback(
@@ -253,6 +302,85 @@ def _png_from_envelope(envelope: dict[str, Any]) -> bytes:
         "design.render returned no PNG output for optical study",
         "render_failed",
     )
+
+
+def _identities_from_diagnostics(
+    diagnostics: list[str],
+) -> tuple[str, str | None, tuple[str, ...]]:
+    """Extract revision hash, render identity, and renderer metadata lines."""
+    revision: str | None = None
+    render_identity: str | None = None
+    renderer_metadata: list[str] = []
+    for item in diagnostics:
+        if item.startswith("revisionHash "):
+            value = item[len("revisionHash ") :].strip()
+            if is_sha256_hex(value) and revision is None:
+                revision = value
+        elif item.startswith("renderIdentity "):
+            value = item[len("renderIdentity ") :].strip()
+            if is_sha256_hex(value) and render_identity is None:
+                render_identity = value
+        elif item.startswith("renderer "):
+            renderer_metadata.append(item)
+    if revision is not None:
+        return revision, render_identity, tuple(renderer_metadata)
+    if render_identity is not None:
+        return render_identity, render_identity, tuple(renderer_metadata)
+    raise PersistenceError(
+        "design.render envelope did not include revisionHash or renderIdentity",
+        "render_failed",
+    )
+
+
+def _construction_from_outputs(outputs: object) -> dict[str, Any] | None:
+    """Decode a construction graph from staged worker outputs, if present."""
+    if not isinstance(outputs, list):
+        return None
+    for item in outputs:
+        if not isinstance(item, dict):
+            continue
+        output_id = item.get("id")
+        media_type = item.get("mediaType")
+        id_text = output_id if isinstance(output_id, str) else ""
+        is_construction = id_text.startswith("construction:") or (
+            isinstance(media_type, str)
+            and media_type == "application/json"
+            and "construction" in id_text
+        )
+        if not is_construction:
+            continue
+        decoded = _decode_staged_bytes(item)
+        if decoded is None:
+            continue
+        try:
+            parsed = json.loads(decoded.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if not isinstance(parsed, dict):
+            continue
+        if "nodes" not in parsed or "relationships" not in parsed:
+            continue
+        return parsed
+    return None
+
+
+def _decode_staged_bytes(item: dict[str, Any]) -> bytes | None:
+    digest = item.get("sha256")
+    declared = item.get("bytes")
+    encoded = item.get("base64")
+    if not is_sha256_hex(digest):
+        return None
+    if isinstance(declared, bool) or not isinstance(declared, int) or declared < 0:
+        return None
+    if not isinstance(encoded, str) or encoded.strip() == "":
+        return None
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if sha256_hex(data) != digest or len(data) != declared:
+        return None
+    return data
 
 
 def _decode_staged_png(item: object) -> bytes | None:

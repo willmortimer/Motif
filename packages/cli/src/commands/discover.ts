@@ -1,55 +1,74 @@
-import path from "node:path";
-
+import type { DiscoverMode } from "@motif/project";
 import {
-  discoverAssets,
   discoverInventory,
-  discoverTokens,
   extractPaletteFromImage,
   inspectPalette,
-  resolveProjectRoot,
   resolveUserPath,
 } from "@motif/project";
 
 import { ExitCode } from "../exit-codes.ts";
+import { loadProjectCli } from "../load-project-cli.ts";
 import type { DiscoverFlags, PaletteFlags } from "../parse-argv.ts";
 import { CliError, writeJson, writeLine } from "../protocol.ts";
 
 export async function runDiscover(flags: DiscoverFlags): Promise<void> {
-  const root = await resolveDiscoverRoot(flags.root);
+  const project = await loadProjectCli(flags.root);
+  const root = project.root;
+  const config = project.config;
+
+  const runInventory = async (mode: DiscoverMode) => {
+    try {
+      return await discoverInventory({ root, mode, config });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("hostRoot requires include")) {
+        throw new CliError(message, ExitCode.Usage);
+      }
+      throw error;
+    }
+  };
 
   if (flags.action === "assets") {
-    const assets = await discoverAssets(root);
+    const report = await runInventory("assets");
     if (flags.json) {
       writeJson({
         ok: true,
         readOnly: true,
-        projectRoot: root,
-        assets,
+        projectRoot: report.projectRoot,
+        ...(report.hostRoot !== undefined ? { hostRoot: report.hostRoot } : {}),
+        assets: report.assets,
       });
       return;
     }
-    writeLine(`Project: ${root}`);
+    writeLine(`Project: ${report.projectRoot}`);
+    if (report.hostRoot !== undefined) {
+      writeLine(`Host: ${report.hostRoot}`);
+    }
     writeLine("Assets:");
-    for (const asset of assets) {
+    for (const asset of report.assets) {
       writeLine(`  ${asset}`);
     }
     return;
   }
 
   if (flags.action === "tokens") {
-    const colors = await discoverTokens(root);
+    const report = await runInventory("tokens");
     if (flags.json) {
       writeJson({
         ok: true,
         readOnly: true,
-        projectRoot: root,
-        colors,
+        projectRoot: report.projectRoot,
+        ...(report.hostRoot !== undefined ? { hostRoot: report.hostRoot } : {}),
+        colors: report.colors,
       });
       return;
     }
-    writeLine(`Project: ${root}`);
+    writeLine(`Project: ${report.projectRoot}`);
+    if (report.hostRoot !== undefined) {
+      writeLine(`Host: ${report.hostRoot}`);
+    }
     writeLine("Tokens:");
-    for (const color of colors) {
+    for (const color of report.colors) {
       writeLine(
         `  [${color.kind}] ${color.name}  ${color.original}  (${color.provenance})`,
       );
@@ -58,12 +77,15 @@ export async function runDiscover(flags: DiscoverFlags): Promise<void> {
   }
 
   // Full inventory is always read-only; --dry-run affirms that contract.
-  const report = await discoverInventory({ root, mode: "all" });
+  const report = await runInventory("all");
   if (flags.json) {
     writeJson({ ok: true, ...report });
     return;
   }
   writeLine(`Project: ${report.projectRoot}`);
+  if (report.hostRoot !== undefined) {
+    writeLine(`Host: ${report.hostRoot}`);
+  }
   writeLine(`Read-only: ${report.readOnly}`);
   writeLine(`Assets: ${report.assets.length}`);
   for (const asset of report.assets) {
@@ -112,29 +134,31 @@ export async function runPalette(flags: PaletteFlags): Promise<void> {
     return;
   }
 
-  const root = await resolveDiscoverRoot(flags.root);
-  const colors = await inspectPalette(root);
+  const project = await loadProjectCli(flags.root);
+  let colors;
+  try {
+    colors = await inspectPalette(project.root, { config: project.config });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("hostRoot requires include")) {
+      throw new CliError(message, ExitCode.Usage);
+    }
+    throw error;
+  }
   if (flags.json) {
     writeJson({
       ok: true,
       readOnly: true,
-      projectRoot: root,
+      projectRoot: project.root,
       colors,
     });
     return;
   }
-  writeLine(`Project: ${root}`);
+  writeLine(`Project: ${project.root}`);
   writeLine("Palette (source, not adopted):");
   for (const color of colors) {
     writeLine(
       `  [${color.kind}] ${color.name}  ${color.original}  (${color.provenance})`,
     );
   }
-}
-
-async function resolveDiscoverRoot(rootFlag: string | undefined): Promise<string> {
-  const start =
-    rootFlag !== undefined ? resolveUserPath(rootFlag) : path.resolve(process.cwd());
-  const resolved = await resolveProjectRoot(start);
-  return resolved.root;
 }

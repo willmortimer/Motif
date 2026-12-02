@@ -278,6 +278,11 @@ export interface MotifHostIntegrationConfig {
 
 /** Bounds for read-only host inventory discovery. */
 export interface MotifDiscoveryConfig {
+  /**
+   * Host repository root relative to the Motif capsule (e.g. `..`).
+   * When set, `include` is required and globs run with cwd at the resolved host.
+   */
+  hostRoot?: string;
   /** Relative include roots or globs. Default: whole project root. */
   include?: string[];
   /** Skip files larger than this many bytes. Default: 2 MiB. */
