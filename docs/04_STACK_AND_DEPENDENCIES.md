@@ -70,13 +70,15 @@ Vite is the correct foundation because Motif needs:
 
 Motif should use Vite as an embedded service rather than scaffold a normal application into every repository.
 
-## Current stack (v0.4)
+## Current stack (v0.4.1)
 
-**Supported.** TypeScript packages, pnpm in this repo, Vite, React 19 gallery, Python service (`uv`), and Rust `motif-svg` on resvg 0.50. The native binary serves `render`, `batch`, and `resolved`. MCP stays on `@modelcontextprotocol/sdk` `^1.12.1`. The service database is SQLite. Python fitting uses NumPy, OpenCV, and SciPy `least_squares` (`scipy>=1.14`). Wordmarks use fontTools. The gallery stays on React 19.
+**Supported.** TypeScript packages, pnpm in this repo, Vite, React 19 gallery, Python service (`uv`), and Rust `motif-svg` on resvg 0.50. The native binary serves `render`, `batch`, `resolved`, and Kurbo-backed `measure` (length, nearest point, extrema, flattening only on `native/motif-svg`). MCP stays on `@modelcontextprotocol/sdk` `^1.12.1`. The service database is SQLite. Python fitting uses NumPy, OpenCV, SciPy `least_squares` (`scipy>=1.14`), and scikit-image next to SciPy for raster analysis. `@motif/project` adds **colorjs.io** and **postcss** for discover and palette work. Wordmarks use fontTools. The gallery stays on React 19. Adoption pin **0.4.1** installs via `scripts/install-motif.sh` under `~/.local/share/motif/versions/0.4.1`. Optical studies render through the Node `design.render` worker, then measure stored PNGs at 16, 24, and 32 px.
 
-**Experimental.** VTracer faithful tracing and OpenCV fitting remain in the reconstruction service. Synthetic fixtures cover them. On textured generated rasters they follow grain instead of recovering an editable mark. Optical studies measure stored PNGs; the HTTP route does not embed a Node render worker.
+**Experimental.** VTracer faithful tracing and OpenCV fitting remain in the reconstruction service. Synthetic fixtures cover them. On textured generated rasters they follow grain instead of recovering an editable mark.
 
-**Absent.** Skia, Kurbo, a differentiable renderer, a long-lived raster daemon, a pen tool, a model provider, and MCP SDK v2.
+**Deferred until a real branding session.** Skia, Potrace, differentiable rendering, WASM geometry, MCP SDK v2, new GUI framework adapters, public npm publish, Nix as a required install, Docker, and a desktop wrapper.
+
+**Absent.** Skia as the default path engine, a differentiable renderer, a long-lived raster daemon, a pen tool, a model provider, and Kurbo as a replacement for Paper.js or `@motif/geometry`.
 
 ## Previous stack note (v0.3C)
 

@@ -1,14 +1,13 @@
 """Optical measure and parameter-study routes.
 
-Parent mounts ``build_optical_router()``. Study rendering through the Node
-``design.render`` worker is not wired here (would require runner.py changes);
-the study route returns ``render_callback_required`` unless
-``MOTIF_OPTICAL_RENDER_STUB`` is set for local stub PNGs.
+Parent mounts ``build_optical_router()``. Study stops render through the same
+Node ``design.render`` worker path used by JobRunner. Unit tests inject a
+local PNG render callback into ``run_optical_study``; the HTTP route does not
+require ``MOTIF_OPTICAL_RENDER_STUB``.
 """
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import cv2
@@ -17,6 +16,11 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from motif_server.api.binding import require_allowed_root
+from motif_server.contracts.models import AnalysisMode
+from motif_server.optical.design_render import (
+    make_design_render_callback,
+    selector_for_design,
+)
 from motif_server.optical.measure import measure_optical
 from motif_server.optical.study import default_size_stops, run_optical_study
 from motif_server.persistence.artifacts import read_object_bytes
@@ -31,6 +35,8 @@ class OpticalMeasureBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     projectRoot: str = Field(min_length=1)
     artifactSha256: str = Field(min_length=1)
+    analysisMode: AnalysisMode = "alpha"
+    background: str | None = None
 
 
 class OpticalStudyBody(BaseModel):
@@ -68,7 +74,12 @@ def build_optical_router() -> APIRouter:
                 "not_found",
             )
         rgba = _stored_bytes_to_rgba(data)
-        report = measure_optical(rgba, artifact_sha256=digest)
+        report = measure_optical(
+            rgba,
+            artifact_sha256=digest,
+            analysis_mode=body.analysisMode,
+            background=body.background,
+        )
         return report.model_dump(mode="json")
 
     @router.post("/api/v1/optical/study")
@@ -78,53 +89,30 @@ def build_optical_router() -> APIRouter:
             body.projectRoot,
             request.app.state.allowlist,
         )
-        if not _optical_render_stub_enabled():
-            raise PersistenceError(
-                "optical study requires an injected render callback; "
-                "set MOTIF_OPTICAL_RENDER_STUB=1 for local stub PNG renders",
-                "render_callback_required",
-            )
+        root = resolve_project_root(body.projectRoot)
+        selector = selector_for_design(body.designId)
         stops: list[Any] = (
             list(body.stops) if body.stops is not None else default_size_stops()
         )
+        render = make_design_render_callback(
+            root,
+            selector=selector,
+            parameter=body.parameter,
+            project_id=root.name or "project",
+        )
         study = run_optical_study(
-            body.projectRoot,
+            root,
             design_id=body.designId,
             parameter=body.parameter,
             stops=stops,
-            render=_stub_size_png_render,
+            render=render,
         )
         payload = study.model_dump(mode="json")
         payload["operation"] = "optical.study"
+        payload["selector"] = selector
         return payload
 
     return router
-
-
-def _optical_render_stub_enabled() -> bool:
-    raw = os.environ.get("MOTIF_OPTICAL_RENDER_STUB", "").strip().lower()
-    return raw in {"1", "true", "yes", "on"}
-
-
-def _stub_size_png_render(value: Any) -> bytes:
-    """Centered opaque disk PNG whose canvas size tracks the stop value."""
-    try:
-        size = int(value)
-    except (TypeError, ValueError) as exc:
-        raise PersistenceError(
-            f"stub render expected numeric stop, got {value!r}",
-            "invalid_request",
-        ) from exc
-    if size < 1:
-        raise PersistenceError("stub render size must be >= 1", "invalid_request")
-    bgra = np.zeros((size, size, 4), dtype=np.uint8)
-    center = (size // 2, size // 2)
-    radius = max(1, size // 3)
-    cv2.circle(bgra, center, radius, (0, 0, 0, 255), thickness=-1)
-    ok, encoded = cv2.imencode(".png", bgra)
-    if not ok:
-        raise PersistenceError("stub PNG encode failed", "render_failed")
-    return encoded.tobytes()
 
 
 def _stored_bytes_to_rgba(data: bytes) -> np.ndarray:

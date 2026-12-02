@@ -89,6 +89,7 @@ def run_study(
     reference_path: Path | str,
     *,
     component_id: str | None = None,
+    reference_id: str | None = None,
 ) -> StudyResult:
     """Run ``study.generate`` for a local reference raster (library convenience)."""
     raw = reference_path if isinstance(reference_path, str) else str(reference_path)
@@ -100,6 +101,8 @@ def run_study(
     parameters: dict[str, Any] = {"referencePath": raw}
     if component_id is not None:
         parameters["componentId"] = component_id
+    if reference_id is not None:
+        parameters["referenceId"] = reference_id
     request = {
         "schemaVersion": 1,
         "projectId": "study",
@@ -381,6 +384,17 @@ def _execute_generate(
     if isinstance(component_id, str):
         component_id = component_id.strip()
 
+    reference_id = parameters.get("referenceId")
+    if reference_id is not None and (
+        not isinstance(reference_id, str) or reference_id.strip() == ""
+    ):
+        raise ReconstructionError(
+            "parameters.referenceId must be a non-empty string when provided",
+            "invalid_request",
+        )
+    if isinstance(reference_id, str):
+        reference_id = reference_id.strip()
+
     stage_entries: list[dict[str, Any]] = []
     artifact_sha256s: dict[str, str] = {}
     output_refs: list[ArtifactRef] = []
@@ -597,6 +611,7 @@ def _execute_generate(
         "stageRecords": list(stage_entries),
         "artifactSha256s": dict(artifact_sha256s),
         "referenceSha256": imported.sha256,
+        "referenceId": reference_id,
         "componentId": component_id,
         "canvas": canvas,
         "candidates": public_candidates,
@@ -606,6 +621,8 @@ def _execute_generate(
         "selection": None,
         "adoption": None,
         "promotion": None,
+        # Linking a registry reference never adopts; study.adopt stays explicit.
+        "adopted": False,
     }
     # Hash/publish the pre-publish record, then attach the publish stage edge.
     # Study record never embeds image bytes — only hashes and stage names.

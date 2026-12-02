@@ -1,0 +1,274 @@
+"""Synchronous Node ``design.render`` helper for optical study stops.
+
+Mirrors the JobRunner Node worker path (``packages/service/bin/worker.mjs``)
+without requiring a queued job. Returns PNG bytes for ``run_optical_study``.
+Does not edit design modules; overrides only travel as ``resolvedArgs``.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from motif_server.persistence.errors import PersistenceError
+from motif_server.persistence.jsonutil import is_sha256_hex, sha256_hex
+from motif_server.persistence.layout import resolve_project_root
+
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_DEFAULT_CANVAS = 256
+_WORKER_TIMEOUT_SECONDS = 120.0
+
+
+def selector_for_design(design_id: str) -> str:
+    """Accept ``design/variant`` or treat a bare id as ``{id}/primary``."""
+    text = design_id.strip()
+    if text == "":
+        raise PersistenceError("designId is required", "invalid_request")
+    if "/" in text:
+        return text
+    return f"{text}/primary"
+
+
+def design_render_png(
+    project_root: Path | str,
+    *,
+    selector: str,
+    parameter: str,
+    value: Any,
+    project_id: str | None = None,
+) -> bytes:
+    """Render one stop through the Node design.render worker; return PNG bytes."""
+    root = resolve_project_root(project_root)
+    sel = selector.strip()
+    if sel == "":
+        raise PersistenceError("selector is required", "invalid_request")
+    if not isinstance(parameter, str) or parameter.strip() == "":
+        raise PersistenceError("parameter is required", "invalid_request")
+
+    param = parameter.strip()
+    canvas = _canvas_size(value) if _is_size_parameter(param) else _DEFAULT_CANVAS
+    request = _operation_request(
+        root=root,
+        selector=sel,
+        parameter=param,
+        value=value,
+        canvas=canvas,
+        project_id=project_id or root.name or "project",
+    )
+    envelope = _spawn_node_worker(request)
+    return _png_from_envelope(envelope)
+
+
+def make_design_render_callback(
+    project_root: Path | str,
+    *,
+    selector: str,
+    parameter: str,
+    project_id: str | None = None,
+):
+    """Build a ``(value) -> bytes`` callback for ``run_optical_study``."""
+
+    def _render(value: Any) -> bytes:
+        return design_render_png(
+            project_root,
+            selector=selector,
+            parameter=parameter,
+            value=value,
+            project_id=project_id,
+        )
+
+    return _render
+
+
+def _canvas_size(value: Any) -> int:
+    try:
+        size = int(value)
+    except (TypeError, ValueError):
+        return _DEFAULT_CANVAS
+    if size < 1:
+        return _DEFAULT_CANVAS
+    return size
+
+
+def _operation_request(
+    *,
+    root: Path,
+    selector: str,
+    parameter: str,
+    value: Any,
+    canvas: int,
+    project_id: str,
+) -> dict[str, Any]:
+    # Size-like sweeps change the render profile only and keep variant.args.
+    # Other parameters send resolvedArgs={parameter: value}. The Node worker
+    # replaces the full arg map when resolvedArgs is present; multi-arg designs
+    # should inject a merge callback. Never rewrites the design module on disk.
+    parameters: dict[str, Any] = {
+        "projectRoot": str(root.resolve()),
+        "selector": selector,
+        "formats": ["png"],
+    }
+    if not _is_size_parameter(parameter):
+        parameters["resolvedArgs"] = {parameter: value}
+    return {
+        "schemaVersion": 1,
+        "projectId": project_id,
+        "operation": "design.render",
+        "inputs": [],
+        "parameters": parameters,
+        "profile": {
+            "schemaVersion": 1,
+            "id": "optical-study",
+            "width": canvas,
+            "height": canvas,
+            "format": "png",
+            "background": None,
+            "renderer": "node",
+            "rendererVersion": "optical-study",
+        },
+    }
+
+
+def _is_size_parameter(parameter: str) -> bool:
+    key = parameter.strip().lower()
+    return key in {"size", "width", "height", "px", "pixels"}
+
+
+def _repo_root() -> Path:
+    # python/motif_server/optical/design_render.py -> repository root
+    return Path(__file__).resolve().parents[3]
+
+
+def _worker_script() -> Path:
+    override = os.environ.get("MOTIF_NODE_WORKER")
+    if override:
+        return Path(override)
+    return _repo_root() / "packages" / "service" / "bin" / "worker.mjs"
+
+
+def _spawn_node_worker(request: dict[str, Any]) -> dict[str, Any]:
+    script = _worker_script()
+    if not script.is_file():
+        raise PersistenceError(
+            f"Node worker is not available at {script}",
+            "worker_start",
+        )
+    node = os.environ.get("MOTIF_NODE", "node")
+    env = os.environ.copy()
+    env["NODE_NO_WARNINGS"] = "1"
+    # An installed runtime has no packages/ tree. MOTIF_NODE_WORKER points at
+    # the checkout worker; Node must run with that checkout as its cwd.
+    worker_root = (
+        script.resolve().parents[3]
+        if os.environ.get("MOTIF_NODE_WORKER")
+        else _repo_root()
+    )
+    try:
+        completed = subprocess.run(
+            [node, str(script)],
+            input=json.dumps(request).encode("utf-8"),
+            capture_output=True,
+            cwd=str(worker_root),
+            env=env,
+            timeout=_WORKER_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise PersistenceError("Node worker timed out", "worker_start") from exc
+    except OSError as exc:
+        raise PersistenceError(
+            f"Node worker failed to start: {exc}",
+            "worker_start",
+        ) from exc
+
+    if completed.returncode != 0:
+        parsed = _stdout_object(completed.stdout)
+        if isinstance(parsed, dict):
+            code = parsed.get("code")
+            error = parsed.get("error")
+            if isinstance(code, str) and isinstance(error, str):
+                raise PersistenceError(error, code)
+        stderr = completed.stderr.decode("utf-8", errors="replace").strip()
+        message = stderr if stderr else "Node worker failed"
+        raise PersistenceError(message, "render_failed")
+
+    try:
+        parsed = json.loads(completed.stdout.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PersistenceError(
+            "Node worker returned invalid JSON",
+            "render_failed",
+        ) from exc
+    if not isinstance(parsed, dict):
+        raise PersistenceError(
+            "Node worker stdout is not a JSON object",
+            "render_failed",
+        )
+    return parsed
+
+
+def _png_from_envelope(envelope: dict[str, Any]) -> bytes:
+    if envelope.get("ok") is not True or envelope.get("operation") != "design.render":
+        code = envelope.get("code")
+        error = envelope.get("error")
+        if not isinstance(code, str) or code.strip() == "":
+            code = "render_failed"
+        if not isinstance(error, str) or error.strip() == "":
+            error = "design.render was not successful"
+        raise PersistenceError(error, code)
+
+    outputs = envelope.get("outputs")
+    if not isinstance(outputs, list) or len(outputs) == 0:
+        raise PersistenceError("design.render returned no staged outputs", "render_failed")
+
+    for item in outputs:
+        decoded = _decode_staged_png(item)
+        if decoded is not None:
+            return decoded
+    raise PersistenceError(
+        "design.render returned no PNG output for optical study",
+        "render_failed",
+    )
+
+
+def _decode_staged_png(item: object) -> bytes | None:
+    if not isinstance(item, dict):
+        return None
+    media_type = item.get("mediaType")
+    if not isinstance(media_type, str):
+        return None
+    if media_type not in {"image/png", "image/webp", "image/jpeg"}:
+        return None
+    digest = item.get("sha256")
+    declared = item.get("bytes")
+    encoded = item.get("base64")
+    if not is_sha256_hex(digest):
+        raise PersistenceError("staged sha256 is invalid", "render_failed")
+    if isinstance(declared, bool) or not isinstance(declared, int) or declared < 0:
+        raise PersistenceError("staged byte length is invalid", "render_failed")
+    if not isinstance(encoded, str) or encoded.strip() == "":
+        raise PersistenceError("staged base64 is missing", "render_failed")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise PersistenceError("staged base64 could not be decoded", "render_failed") from exc
+    actual = sha256_hex(data)
+    if actual != digest:
+        raise PersistenceError("staged sha256 does not match payload", "hash_mismatch")
+    if len(data) != declared:
+        raise PersistenceError("staged byte length does not match payload", "hash_mismatch")
+    if media_type == "image/png" and not data.startswith(_PNG_SIGNATURE):
+        raise PersistenceError("staged PNG signature mismatch", "render_failed")
+    return data
+
+
+def _stdout_object(stdout: bytes) -> object:
+    try:
+        return json.loads(stdout.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None

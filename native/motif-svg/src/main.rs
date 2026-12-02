@@ -1,5 +1,6 @@
-//! motif-svg — native Motif SVG worker (inspect / resolve / resolved / bounds / render / geometry / batch).
+//! motif-svg — native Motif SVG worker (inspect / resolve / resolved / bounds / render / geometry / batch / measure).
 
+mod measure;
 mod protocol;
 mod render;
 mod resolved;
@@ -60,6 +61,21 @@ enum Commands {
         #[arg(long)]
         jobs: PathBuf,
     },
+    /// Measure one SVG path `d` (length, nearest point, extrema, flatten) via kurbo.
+    Measure {
+        /// SVG path `d` string. When omitted, read `d` from stdin.
+        #[arg(long)]
+        d: Option<String>,
+        /// Query X for nearest-point (requires `--y`).
+        #[arg(long)]
+        x: Option<f64>,
+        /// Query Y for nearest-point (requires `--x`).
+        #[arg(long)]
+        y: Option<f64>,
+        /// Flattening tolerance (default 0.5).
+        #[arg(long, default_value_t = 0.5)]
+        tolerance: f64,
+    },
 }
 
 fn main() -> ExitCode {
@@ -81,6 +97,12 @@ fn main() -> ExitCode {
         } => cmd_render(&file, width, height, &output),
         Commands::Geometry { file } => cmd_geometry(&file),
         Commands::Batch { jobs } => cmd_batch(&jobs),
+        Commands::Measure {
+            d,
+            x,
+            y,
+            tolerance,
+        } => cmd_measure(d, x, y, tolerance),
     }
 }
 
@@ -165,6 +187,26 @@ fn cmd_geometry(file: &PathBuf) -> ExitCode {
 
 fn cmd_batch(jobs_path: &PathBuf) -> ExitCode {
     match load_and_run_batch(jobs_path) {
+        Ok(out) => print_json(&out),
+        Err(e) => fail(e),
+    }
+}
+
+fn cmd_measure(
+    d_arg: Option<String>,
+    x: Option<f64>,
+    y: Option<f64>,
+    tolerance: f64,
+) -> ExitCode {
+    if tolerance <= 0.0 || !tolerance.is_finite() {
+        return fail("tolerance must be a finite positive number");
+    }
+    let query = match (x, y) {
+        (None, None) => None,
+        (Some(x), Some(y)) => Some((x, y)),
+        _ => return fail("nearest-point requires both --x and --y"),
+    };
+    match measure::read_path_d(d_arg).and_then(|d| measure::measure_path_d(&d, query, tolerance)) {
         Ok(out) => print_json(&out),
         Err(e) => fail(e),
     }

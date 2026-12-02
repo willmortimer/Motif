@@ -41,6 +41,13 @@ import {
   VisualComparisonSchema,
   ConstructionDraftSchema,
   WordmarkSpacingSchema,
+  RuntimeManifestSchema,
+  ReferenceRecordSchema,
+  ReferencePackSchema,
+  ArtifactComparisonRequestSchema,
+  ObservationRequestSchema,
+  DiscoveryReportSchema,
+  IdentityRequirementsSchema,
 } from "./schemas.ts";
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures/protocols");
@@ -82,6 +89,13 @@ const schemas: Record<string, z.ZodType> = {
   VisualComparison: VisualComparisonSchema,
   ConstructionDraft: ConstructionDraftSchema,
   WordmarkSpacing: WordmarkSpacingSchema,
+  RuntimeManifest: RuntimeManifestSchema,
+  ReferenceRecord: ReferenceRecordSchema,
+  ReferencePack: ReferencePackSchema,
+  ArtifactComparisonRequest: ArtifactComparisonRequestSchema,
+  ObservationRequest: ObservationRequestSchema,
+  DiscoveryReport: DiscoveryReportSchema,
+  IdentityRequirements: IdentityRequirementsSchema,
 };
 
 describe("protocol fixtures", () => {

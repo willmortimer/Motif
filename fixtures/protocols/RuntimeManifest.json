@@ -1,0 +1,11 @@
+{
+  "contract": "RuntimeManifest",
+  "expectedHash": "920cbbb584e32f9a136880f263c8d420153b254e3f5da6a9ace68432e22f88db",
+  "payload": {
+    "schemaVersion": 1,
+    "version": "0.4.1",
+    "python": "python/bin/python",
+    "motifSvg": "bin/motif-svg",
+    "gallery": "gallery"
+  }
+}

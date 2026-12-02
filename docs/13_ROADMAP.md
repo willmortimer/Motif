@@ -388,9 +388,11 @@ Generative, Canvas, and WebGL systems were the original framing. v0.3B integrate
 
 Creative intelligence on the v0.3C service: ranked contour hypotheses, unadopted relationship graphs, advisory optical measurement, visual evaluation, and construction, identity, and type workspaces. The earlier “production app-icon recipes” line is the identity page’s 16–64 responsive ladder, not a separate recipe product.
 
-**Supported.** Segment fit, joint shared parameters, relationship hypotheses that stay unadopted, visual metrics with regression and identity purpose, optical measurement, construction isolate and numeric drafts, declared radius handles, the identity system view, and wordmark pair spacing.
+**v0.4.1 (adoption pin).** `scripts/install-motif.sh` lays down runtime **0.4.1**; capsule hosts pin `"motif":{"runtime":"0.4.1"}` without unpublished `@motif/*` deps. `motif init --capsule` and eight agent skills; `motif dev` lifecycle; reference registry plus YAML pack; stored-artifact compare; optical study via Node `design.render` with 16/24/32 survival; read-only `motif discover` / `motif palette extract` and DTCG 2025.10 export; Kurbo-backed `motif-svg measure`; expanded MCP tools (`observe`, `observe_by_selector`, `compare_artifacts`, `reference_pack`, `discover_summary`, `segment_fit`, `optical_measure`, `optical_study`). Installer smoke is local.
 
-**Experimental.** Optical study rendering without a caller-supplied PNG callback, and the browser hardware-safe SVG check.
+**Supported.** Segment fit (including `referenceId` / `contourId`), joint shared parameters, relationship hypotheses that stay unadopted, visual metrics with regression and identity purpose, optical measurement and study, construction isolate and numeric drafts, declared radius handles, the identity system view, and wordmark pair spacing.
+
+**Deferred until a real branding session.** Generating brand artwork, Skia, Potrace, differentiable rendering, WASM geometry, MCP SDK v2, new GUI framework adapters, public npm publish, Nix as a required install, Docker, and a desktop wrapper.
 
 **Absent.** A pen tool, a model provider, and any change to the registered-project binding.
 

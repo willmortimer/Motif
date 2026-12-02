@@ -61,15 +61,9 @@ export const PACKAGE_JSON = `{
 `;
 
 export const CAPSULE_PACKAGE_JSON = `{
-  "name": "motif-capsule",
   "private": true,
-  "type": "module",
-  "scripts": {
-    "motif": "motif"
-  },
-  "devDependencies": {
-    "@motif/cli": "*",
-    "@motif/core": "*"
+  "motif": {
+    "runtime": "0.4.1"
   }
 }
 `;

@@ -12,11 +12,12 @@ import { discoverChromeExecutable } from "../browser/discover-chrome.ts";
 import type { DoctorFlags } from "../parse-argv.ts";
 import {
   findRepoRoot,
+  resolveMotifRuntime,
   resolvePython,
   repoRootFromHere,
 } from "../python-bin.ts";
 import { resolveMotifPackageVersions } from "../resolve-motif-versions.ts";
-import { writeJson, writeLine } from "../protocol.ts";
+import { writeDiagnostic, writeJson, writeLine } from "../protocol.ts";
 
 export interface DoctorChromeInfo {
   found: boolean;
@@ -41,6 +42,10 @@ export interface DoctorResult {
   chrome: DoctorChromeInfo;
   adapters: readonly string[];
   nativeSvg: MotifSvgVersion;
+  motifRuntimeVersion?: string;
+  pythonPath?: string;
+  motifSvgPath?: string;
+  warnings: string[];
   typography?: DoctorTypographyInfo;
   error?: string;
 }
@@ -82,6 +87,37 @@ export async function runDoctor(
   const nativeSvg = motifSvgVersion();
   const typography = await probeTypography();
 
+  const warnings: string[] = [];
+  const runtime = resolveMotifRuntime(startRoot);
+  let motifRuntimeVersion: string | undefined;
+  let pythonPath: string | undefined;
+  let motifSvgPath: string | undefined;
+
+  if (runtime === undefined) {
+    warnings.push(
+      "Motif runtime: not found (set MOTIF_RUNTIME or install ~/.local/share/motif/versions/<pin>/)",
+    );
+  } else {
+    motifRuntimeVersion = runtime.version;
+    pythonPath = resolvePython(runtime.root);
+    if (runtime.manifest !== undefined) {
+      motifSvgPath = path.isAbsolute(runtime.manifest.motifSvg)
+        ? runtime.manifest.motifSvg
+        : path.join(runtime.root, runtime.manifest.motifSvg);
+    } else if (nativeSvg.available && nativeSvg.resvg !== undefined) {
+      motifSvgPath = nativeSvg.resvg;
+    } else {
+      warnings.push("motif-svg: path unavailable (runtime manifest and native module missing).");
+    }
+  }
+
+  if (!configFound) {
+    warnings.push(`Project config not found under ${projectRoot}.`);
+  }
+  if (loadError !== undefined) {
+    warnings.push(loadError);
+  }
+
   const ok = configFound && loadError === undefined;
   const result: DoctorResult = {
     ok,
@@ -94,6 +130,12 @@ export async function runDoctor(
     chrome,
     adapters: listRegisteredAdapters(),
     nativeSvg,
+    warnings,
+    ...(motifRuntimeVersion !== undefined
+      ? { motifRuntimeVersion }
+      : {}),
+    ...(pythonPath !== undefined ? { pythonPath } : {}),
+    ...(motifSvgPath !== undefined ? { motifSvgPath } : {}),
     ...(typography !== undefined ? { typography } : {}),
     ...(loadError !== undefined ? { error: loadError } : {}),
   };
@@ -111,6 +153,15 @@ export async function runDoctor(
         }
       }
       writeLine(`Project: ${result.projectRoot}`);
+      if (result.motifRuntimeVersion !== undefined) {
+        writeLine(`Runtime: ${result.motifRuntimeVersion}`);
+      }
+      if (result.pythonPath !== undefined) {
+        writeLine(`Python: ${result.pythonPath}`);
+      }
+      if (result.motifSvgPath !== undefined) {
+        writeLine(`motif-svg: ${result.motifSvgPath}`);
+      }
       writeLine(`Config: ${result.configFound ? "found" : "missing"}`);
       writeLine(`Designs: ${result.designsCount}`);
       writeLine(`Boards: ${result.boardsCount}`);
@@ -135,6 +186,9 @@ export async function runDoctor(
       writeLine(`Status: ${result.ok ? "ok" : "issues detected"}`);
       if (result.error !== undefined) {
         writeLine(`Error: ${result.error}`);
+      }
+      for (const warning of result.warnings) {
+        writeDiagnostic(`Warning: ${warning}`);
       }
     }
   }

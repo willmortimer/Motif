@@ -111,12 +111,13 @@ def _require_rgba(array: np.ndarray, *, name: str) -> np.ndarray:
 
 
 def _failed_for_purpose(
-    purpose: ComparisonPurpose | Literal["regression", "identity"],
+    purpose: ComparisonPurpose | Literal["regression", "identity", "reference-fidelity"],
     *,
     iou: float,
     hausdorff: float,
 ) -> bool:
-    if purpose == "identity":
+    # identity and reference-fidelity record metrics as evidence; they do not gate.
+    if purpose in {"identity", "reference-fidelity"}:
         return False
     return iou < _IOU_FAIL_THRESHOLD or hausdorff > _HAUSDORFF_FAIL_THRESHOLD
 

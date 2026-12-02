@@ -8,19 +8,24 @@ Use Motif to author, render, compare, inspect, validate, and export visual artif
 
 ## Capability boundary
 
-**Supported.** `motif list`, `motif render`, `motif inspect`, `motif validate`, `motif board`, `motif export`, `motif diff`, and `motif job list`. `motif render` without `--service` stays local and names its raster backend. With the service running, MCP tools `list_designs`, `render_design`, `inspect_artifact`, `compare_artifacts`, `validate_artifact`, `qualify_artifact`, `render_board`, `export_recipe`, `qualify_identity`, `export_identity`, `reconstruct`, `evaluate`, `adopt`, `jobs`, and `observe` call that service. `evaluate` may submit stored rasters to `evaluation.compare`. It does not generate critique. `validate_artifact` reads a stored receipt. `qualify_artifact` loads stored bytes. Segment fit, relationship hypotheses, and optical measurements are service evidence. They do not edit the design module.
+**Supported.** `motif list`, `motif render`, `motif inspect`, `motif validate`, `motif board`, `motif export`, `motif diff`, `motif job list`, `motif discover`, and `motif palette extract` (discover and palette extract are read-only). `motif init --capsule` writes this file under `motif/AGENTS.md` and `motif/skills/` (discover, explore, reconstruct, refine, critique, wordmark, identity, publish). It does not modify a host `AGENTS.md`; integrated init skips an existing host `AGENTS.md`; init writes nothing when a scaffold target already exists. Capsule hosts pin runtime **0.4.1** in `package.json` as `{"private":true,"motif":{"runtime":"0.4.1"}}` without unpublished `@motif/*` dependencies; resolution order is `MOTIF_RUNTIME`, then `~/.local/share/motif/versions/0.4.1` from `scripts/install-motif.sh`, then a developer checkout. `motif dev` starts or reuses the loopback service and gallery and stops a service it started. `motif render` without `--service` stays local and names its raster backend. With the service running, MCP tools `list_designs`, `render_design`, `inspect_artifact`, `compare_artifacts`, `validate_artifact`, `qualify_artifact`, `render_board`, `export_recipe`, `qualify_identity`, `export_identity`, `reconstruct`, `evaluate`, `adopt`, `jobs`, `observe`, `observe_by_selector`, `reference_pack`, `discover_summary`, `segment_fit`, `optical_measure`, and `optical_study` call that service. `compare_artifacts` compares stored artifact ids. `discover_summary` uses `motif discover --json` when no HTTP discover route is mounted. `segment_fit` accepts `referenceId` and `contourId`. `evaluate` may submit stored rasters to `evaluation.compare`; it does not accept RGBA arrays and does not generate critique. `validate_artifact` reads a stored receipt. `qualify_artifact` loads stored bytes. Segment fit, relationship hypotheses, reference packs, and optical measurements are service evidence. They do not edit the design module. Source colors (CSS, JSON tokens, colorsets) stay distinct from observed PNG colors; adopting a palette is a separate write. DTCG 2025.10 is an export format, not a host CSS compiler.
 
 **Experimental.** Reconstruction studies write a design module only through adopt. Automatic traces of a textured raster are not a production mark until a person accepts them.
 
-**Absent.** Do not ask Motif to call a model provider, add a pen tool, or switch the MCP SDK to v2. `get_design_schema` is not a tool. `motif reconstruct`, `motif evaluate`, and `motif adopt` are not CLI verbs.
+**Deferred until a real branding session.** Generating brand artwork, Skia, Potrace, differentiable rendering, WASM geometry, MCP SDK v2, new GUI framework adapters, public npm publish, Nix as a required install, Docker, and a desktop wrapper.
+
+**Absent.** Do not ask Motif to call a model provider, add a pen tool, or switch the MCP SDK to v2. Do not treat `motif-svg measure` or Kurbo as replacements for Paper.js or `@motif/geometry`. `get_design_schema` is not a tool. `motif reconstruct`, `motif evaluate`, and `motif adopt` are not CLI verbs.
 
 The primary source files are ordinary project files. Generated outputs live under `.motif/` unless an export recipe explicitly writes to an application asset directory.
 
 ## Common commands
 
 ```bash
+motif init --capsule    # writes motif/AGENTS.md + motif/skills/ only
 motif doctor --json
 motif list --json
+motif discover --json   # read-only project summary
+motif palette extract <selector> --json   # read-only; adopt palette separately
 motif inspect <selector> --schema --json
 motif variants <design> --json
 motif render <selector> --format svg,png,webp,jpeg,avif [--optimize] --json

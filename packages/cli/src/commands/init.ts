@@ -5,7 +5,8 @@ import { resolveUserPath } from "@motif/project";
 
 import { ExitCode } from "../exit-codes.ts";
 import type { InitFlags } from "../parse-argv.ts";
-import { CliError, writeJson, writeLine } from "../protocol.ts";
+import { CliError, writeDiagnostic, writeJson, writeLine } from "../protocol.ts";
+import { installCapsuleSkills } from "../templates/capsule-skills.ts";
 import {
   AGENTS_MD,
   CAPSULE_PACKAGE_JSON,
@@ -36,19 +37,86 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
-async function writeNewFile(
+interface PlannedCreate {
+  relativePath: string;
+  absolutePath: string;
+}
+
+/**
+ * Paths that would be created from scratch. Skipped or merged files are omitted.
+ */
+async function plannedCreates(
+  projectRoot: string,
+  capsule: boolean,
+): Promise<PlannedCreate[]> {
+  const planned: PlannedCreate[] = [
+    {
+      relativePath: "motif.config.ts",
+      absolutePath: path.join(projectRoot, "motif.config.ts"),
+    },
+    {
+      relativePath: "designs/example.design.ts",
+      absolutePath: path.join(projectRoot, "designs", "example.design.ts"),
+    },
+  ];
+
+  const agentsAbsolute = path.join(projectRoot, "AGENTS.md");
+  const agentsExists = await pathExists(agentsAbsolute);
+  const integrated = !capsule;
+  if (integrated && agentsExists) {
+    // Integrated mode skips an existing host AGENTS.md later.
+  } else {
+    planned.push({
+      relativePath: "AGENTS.md",
+      absolutePath: agentsAbsolute,
+    });
+  }
+
+  const packageJsonAbsolute = path.join(projectRoot, "package.json");
+  if (!(await pathExists(packageJsonAbsolute))) {
+    planned.push({
+      relativePath: "package.json",
+      absolutePath: packageJsonAbsolute,
+    });
+  }
+
+  const gitignoreAbsolute = path.join(projectRoot, ".gitignore");
+  if (!(await pathExists(gitignoreAbsolute))) {
+    planned.push({
+      relativePath: ".gitignore",
+      absolutePath: gitignoreAbsolute,
+    });
+  }
+
+  return planned;
+}
+
+async function assertPreflight(
+  projectRoot: string,
+  capsule: boolean,
+): Promise<void> {
+  const creates = await plannedCreates(projectRoot, capsule);
+  const conflicts: string[] = [];
+  for (const entry of creates) {
+    if (await pathExists(entry.absolutePath)) {
+      conflicts.push(entry.relativePath);
+    }
+  }
+  if (conflicts.length > 0) {
+    throw new CliError(
+      `Refusing to initialize: would overwrite existing file(s): ${conflicts.join(", ")}`,
+      ExitCode.Usage,
+      { projectRoot, paths: conflicts },
+    );
+  }
+}
+
+async function writeCreatedFile(
   absolutePath: string,
   contents: string,
   relativePath: string,
   files: InitWrittenFile[],
 ): Promise<void> {
-  if (await pathExists(absolutePath)) {
-    throw new CliError(
-      `Refusing to overwrite existing file: ${relativePath}`,
-      ExitCode.Usage,
-      { path: relativePath },
-    );
-  }
   await mkdir(path.dirname(absolutePath), { recursive: true });
   await writeFile(absolutePath, contents, "utf8");
   files.push({ path: relativePath, action: "created" });
@@ -103,6 +171,23 @@ async function ensurePackageJson(
   files.push({ path: relativePath, action: "created" });
 }
 
+async function ensureAgentsMd(
+  projectRoot: string,
+  capsule: boolean,
+  files: InitWrittenFile[],
+): Promise<void> {
+  const relativePath = "AGENTS.md";
+  const absolutePath = path.join(projectRoot, relativePath);
+  if (!capsule && (await pathExists(absolutePath))) {
+    files.push({ path: relativePath, action: "skipped" });
+    writeDiagnostic(
+      `Skipped ${relativePath}: file already exists in the host repository.`,
+    );
+    return;
+  }
+  await writeCreatedFile(absolutePath, AGENTS_MD, relativePath, files);
+}
+
 async function scaffoldProject(
   projectRoot: string,
   capsule: boolean,
@@ -110,35 +195,30 @@ async function scaffoldProject(
   const files: InitWrittenFile[] = [];
 
   await mkdir(projectRoot, { recursive: true });
+  await assertPreflight(projectRoot, capsule);
 
-  if (await pathExists(path.join(projectRoot, "motif.config.ts"))) {
-    throw new CliError(
-      `Motif project already initialized at ${projectRoot} (motif.config.ts exists).`,
-      ExitCode.Usage,
-      { projectRoot },
-    );
-  }
-
-  await writeNewFile(
+  await writeCreatedFile(
     path.join(projectRoot, "motif.config.ts"),
     MOTIF_CONFIG_TS,
     "motif.config.ts",
     files,
   );
-  await writeNewFile(
+  await writeCreatedFile(
     path.join(projectRoot, "designs", "example.design.ts"),
     EXAMPLE_DESIGN_TS,
     "designs/example.design.ts",
     files,
   );
-  await writeNewFile(
-    path.join(projectRoot, "AGENTS.md"),
-    AGENTS_MD,
-    "AGENTS.md",
-    files,
-  );
+  await ensureAgentsMd(projectRoot, capsule, files);
   await ensurePackageJson(projectRoot, capsule, files);
   await ensureGitignore(projectRoot, files);
+
+  if (capsule) {
+    const skillActions = await installCapsuleSkills(projectRoot);
+    for (const entry of skillActions) {
+      files.push(entry);
+    }
+  }
 
   return files;
 }

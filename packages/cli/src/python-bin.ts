@@ -4,6 +4,24 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  findCheckoutRoot,
+  resolveMotifRuntime,
+  type ResolvedRuntime,
+} from "./runtime.ts";
+
+export {
+  DEFAULT_RUNTIME_PIN,
+  findCheckoutRoot,
+  installedRuntimeRoot,
+  readRuntimeManifest,
+  resolveMotifRuntime,
+  resolveRuntimePin,
+  type ResolvedRuntime,
+  type RuntimeManifest,
+  type RuntimeSource,
+} from "./runtime.ts";
+
 export const SERVICE_HOST = "127.0.0.1";
 export const SERVICE_PORT = 4781;
 
@@ -12,24 +30,18 @@ export function serviceBaseUrl(port: number = SERVICE_PORT): string {
 }
 
 /**
- * Interpreter order matches `packages/cache/src/python-client.ts`:
- * `MOTIF_PYTHON`, `<repo>/python/.venv/bin/python`, then `python3`.
+ * Walk upward for a Motif checkout (`python/motif_server/__init__.py`).
+ * Kept for in-repo developer tooling (doctor, etc.).
  */
 export function findRepoRoot(startDir: string): string | undefined {
-  let current = startDir;
-  for (;;) {
-    const marker = path.join(current, "python", "motif_server", "__init__.py");
-    if (existsSync(marker)) {
-      return current;
-    }
-    const parent = path.dirname(current);
-    if (parent === current) {
-      return undefined;
-    }
-    current = parent;
-  }
+  return findCheckoutRoot(startDir);
 }
 
+/**
+ * Interpreter order:
+ * `MOTIF_PYTHON`, `<root>/python/.venv/bin/python`, then `python3`.
+ * `root` is a resolved runtime or Motif checkout root.
+ */
 export function resolvePython(repoRoot: string): string {
   const configured = process.env.MOTIF_PYTHON;
   if (configured !== undefined && configured.length > 0) {
@@ -42,8 +54,32 @@ export function resolvePython(repoRoot: string): string {
   return "python3";
 }
 
+/**
+ * Motif checkout root relative to this module (developer path).
+ * Does not consult `MOTIF_RUNTIME` or the installed version pin.
+ */
 export function repoRootFromHere(): string | undefined {
   return findRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
+}
+
+/**
+ * Prefer versioned / env runtime; fall back to checkout from this package.
+ */
+export function runtimeFromHere(): ResolvedRuntime | undefined {
+  return resolveMotifRuntime(path.dirname(fileURLToPath(import.meta.url)));
+}
+
+/**
+ * PYTHONPATH for a resolved runtime or checkout: `<root>/python`, prepended
+ * to any existing PYTHONPATH. Callers do not need to set PYTHONPATH themselves.
+ */
+export function pythonPathForRuntime(runtime: ResolvedRuntime): string {
+  const pythonDir = runtime.pythonDir;
+  const existingPythonPath = process.env.PYTHONPATH;
+  if (existingPythonPath === undefined || existingPythonPath.length === 0) {
+    return pythonDir;
+  }
+  return `${pythonDir}${path.delimiter}${existingPythonPath}`;
 }
 
 export interface PythonRun {
@@ -58,8 +94,8 @@ export async function runPythonModule(
   moduleArgs: readonly string[],
   stdin: string,
 ): Promise<PythonRun> {
-  const repoRoot = repoRootFromHere();
-  if (repoRoot === undefined) {
+  const runtime = runtimeFromHere();
+  if (runtime === undefined) {
     return {
       kind: "unavailable",
       exitCode: null,
@@ -68,13 +104,9 @@ export async function runPythonModule(
       message: "Motif Python package was not found",
     };
   }
-  const pythonDir = path.join(repoRoot, "python");
-  const interpreter = resolvePython(repoRoot);
-  const existingPythonPath = process.env.PYTHONPATH;
-  const pythonPath =
-    existingPythonPath === undefined || existingPythonPath.length === 0
-      ? pythonDir
-      : `${pythonDir}${path.delimiter}${existingPythonPath}`;
+  const pythonDir = runtime.pythonDir;
+  const interpreter = resolvePython(runtime.root);
+  const pythonPath = pythonPathForRuntime(runtime);
 
   return new Promise((resolve) => {
     const stdoutChunks: Buffer[] = [];

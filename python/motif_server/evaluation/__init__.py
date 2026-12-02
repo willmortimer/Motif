@@ -6,6 +6,7 @@ observation; Motif does not call a model provider.
 
 from __future__ import annotations
 
+from motif_server.evaluation.artifacts import compare_stored_artifacts
 from motif_server.evaluation.engine import (
     run_comparative_check,
     run_engineering_checks,
@@ -20,6 +21,7 @@ from motif_server.evaluation.facts import ObservationFacts, revision_subject_id
 __all__ = [
     "EvaluationError",
     "ObservationFacts",
+    "compare_stored_artifacts",
     "revision_subject_id",
     "run_comparative_check",
     "run_engineering_checks",

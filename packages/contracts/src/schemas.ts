@@ -174,6 +174,13 @@ export const MotifOperationSchema = z.enum([
   "optical.measure",
   "optical.study",
   "evaluation.compare",
+  "reference.register",
+  "reference.list",
+  "reference.pack",
+  "observation.generate",
+  "discover.inventory",
+  "palette.extract",
+  "study.contact-sheet",
 ]);
 
 export const OperationRequestSchema = z
@@ -272,7 +279,11 @@ export const StudyDefinitionSchema = z
   })
   .strict();
 
-export const ComparisonPurposeSchema = z.enum(["regression", "identity"]);
+export const ComparisonPurposeSchema = z.enum([
+  "regression",
+  "identity",
+  "reference-fidelity",
+]);
 
 export const EvaluationRecordSchema = z
   .object({
@@ -554,6 +565,148 @@ export const QualificationReceiptSchema = z
   })
   .strict();
 
+export const AnalysisModeSchema = z.enum([
+  "alpha",
+  "luminance",
+  "color-region",
+  "named-component",
+]);
+
+export const RuntimeManifestSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    version: z.string(),
+    python: z.string(),
+    motifSvg: z.string(),
+    gallery: z.string(),
+  })
+  .strict();
+
+export const ReferenceRoleSchema = z.enum([
+  "symbol",
+  "horizontal-lockup",
+  "app-icon",
+  "splash-screen",
+  "aesthetic-inspiration",
+  "context",
+  "other",
+]);
+
+export const ReferenceImportanceSchema = z.enum(["primary", "supporting", "advisory"]);
+
+export const ReferenceRecordSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    id: z.string(),
+    sha256: z.string(),
+    mediaType: z.string(),
+    role: ReferenceRoleSchema,
+    importance: ReferenceImportanceSchema,
+    group: z.string(),
+    description: z.string(),
+    packId: z.string().nullable(),
+    kind: z.enum(["original", "crop", "mask", "trace"]),
+  })
+  .strict();
+
+export const ReferencePackEntrySchema = z
+  .object({
+    id: z.string(),
+    file: z.string(),
+    role: ReferenceRoleSchema,
+    importance: ReferenceImportanceSchema,
+    preserve: z.array(z.string()),
+  })
+  .strict();
+
+export const ReferencePackSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    id: z.string(),
+    identity: z.string(),
+    brief: z.string(),
+    references: z.array(ReferencePackEntrySchema),
+  })
+  .strict();
+
+export const ArtifactComparisonRequestSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    leftArtifactId: z.string(),
+    rightArtifactId: z.string(),
+    purpose: ComparisonPurposeSchema,
+    alignment: z.enum(["canvas", "ink-bounds", "explicit"]),
+    background: z.string(),
+    resolution: z.number().int().positive(),
+  })
+  .strict();
+
+export const ObservationRequestSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    selector: z.string(),
+    kind: z.enum([
+      "artwork",
+      "construction",
+      "contours",
+      "actual-size",
+      "boundary-difference",
+      "evaluation-board",
+    ]),
+    width: z.number().int().positive(),
+  })
+  .strict();
+
+export const PaletteKindSchema = z.enum(["source", "observed", "proposed"]);
+
+export const PaletteColorSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    kind: PaletteKindSchema,
+    name: z.string(),
+    original: z.string(),
+    normalized: z.string(),
+    provenance: z.string(),
+  })
+  .strict();
+
+export const DiscoveryReportSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    projectRoot: z.string(),
+    readOnly: z.literal(true),
+    assets: z.array(z.string()),
+    colors: z.array(PaletteColorSchema),
+  })
+  .strict();
+
+export const IdentityRequirementRoleSchema = z.enum([
+  "symbol",
+  "horizontal-lockup",
+  "vertical-lockup",
+  "menu-bar",
+  "favicon",
+  "app-icon",
+  "splash",
+  "hardware-mark",
+]);
+
+export const IdentityRequirementsSchema = z
+  .object({
+    schemaVersion: schemaVersionLiteral,
+    identityId: z.string(),
+    rows: z.array(
+      z
+        .object({
+          role: IdentityRequirementRoleSchema,
+          selector: z.string().nullable(),
+          present: z.boolean(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 export const ProjectBindingSchema = z
   .object({
     schemaVersion: schemaVersionLiteral,
@@ -617,3 +770,12 @@ export type DesignRevisionIdentity = z.infer<typeof DesignRevisionIdentitySchema
 export type RenderIdentity = z.infer<typeof RenderIdentitySchema>;
 export type QualificationReceipt = z.infer<typeof QualificationReceiptSchema>;
 export type ProjectBinding = z.infer<typeof ProjectBindingSchema>;
+export type AnalysisMode = z.infer<typeof AnalysisModeSchema>;
+export type RuntimeManifest = z.infer<typeof RuntimeManifestSchema>;
+export type ReferenceRecord = z.infer<typeof ReferenceRecordSchema>;
+export type ReferencePack = z.infer<typeof ReferencePackSchema>;
+export type ArtifactComparisonRequest = z.infer<typeof ArtifactComparisonRequestSchema>;
+export type ObservationRequest = z.infer<typeof ObservationRequestSchema>;
+export type PaletteColor = z.infer<typeof PaletteColorSchema>;
+export type DiscoveryReport = z.infer<typeof DiscoveryReportSchema>;
+export type IdentityRequirements = z.infer<typeof IdentityRequirementsSchema>;

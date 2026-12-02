@@ -415,7 +415,9 @@ function ReferencesRoute() {
     <>
       <MotifBridgeHost data={data} currentItem={null} />
       <ReferencesPage
-        references={data.references}
+        projectRoot={data.projectRoot}
+        designs={data.designs}
+        identities={data.identities}
         preview={preview}
         onPreviewChange={setPreview}
       />

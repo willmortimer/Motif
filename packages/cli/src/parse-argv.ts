@@ -21,7 +21,9 @@ export type CliCommandName =
   | "mcp"
   | "serve"
   | "job"
-  | "project";
+  | "project"
+  | "discover"
+  | "palette";
 
 export interface GlobalFlags {
   json: boolean;
@@ -64,6 +66,20 @@ export interface JobListFlags extends GlobalFlags {
 }
 
 export type ProjectMigrateFlags = GlobalFlags;
+
+export type DiscoverAction = "inventory" | "assets" | "tokens";
+
+export interface DiscoverFlags extends GlobalFlags {
+  action: DiscoverAction;
+  dryRun: boolean;
+}
+
+export type PaletteAction = "extract" | "inspect";
+
+export interface PaletteFlags extends GlobalFlags {
+  action: PaletteAction;
+  image: string | undefined;
+}
 
 export interface DevFlags extends GlobalFlags {
   host: string | undefined;
@@ -148,7 +164,9 @@ export type ParsedCli =
   | { command: "mcp"; flags: McpFlags }
   | { command: "serve"; flags: ServeFlags }
   | { command: "job"; flags: JobListFlags }
-  | { command: "project"; flags: ProjectMigrateFlags };
+  | { command: "project"; flags: ProjectMigrateFlags }
+  | { command: "discover"; flags: DiscoverFlags }
+  | { command: "palette"; flags: PaletteFlags };
 
 const SUPPORTED_RENDER_FORMATS = new Set<RenderFormat>([
   "svg",
@@ -160,7 +178,7 @@ const SUPPORTED_RENDER_FORMATS = new Set<RenderFormat>([
 const SUPPORTED_DIFF_MODES = new Set<DiffMode>(["pixel", "alpha", "bounds"]);
 
 const USAGE =
-  "Usage: motif <init|list|inspect|render|dev|board|capture|validate|export|matrix|diff|doctor|clean|graph|baseline|ci|mcp|serve|job|project> [options]";
+  "Usage: motif <init|list|inspect|render|dev|board|capture|validate|export|matrix|diff|doctor|clean|graph|baseline|ci|mcp|serve|job|project|discover|palette> [options]";
 
 const HELP_TEXT = `${USAGE}
 
@@ -187,6 +205,11 @@ Commands:
   serve                Start the loopback API on 127.0.0.1:4781
   job list             List jobs from the loopback API
   project migrate      Import the legacy cache without starting the API
+  discover [--dry-run] Read-only asset/token inventory (never adopts a palette)
+  discover assets      List SVG/PNG/JPEG/WebP paths
+  discover tokens      List source colors from CSS / JSON / colorsets
+  palette extract <image>  Dominant opaque colors from a PNG (observed)
+  palette inspect      Inspect discovered source colors without adopting
 
 Global flags: --json  --root <path>`;
 
@@ -290,10 +313,12 @@ export function parseArgv(argv: string[]): ParsedCli {
     command !== "mcp" &&
     command !== "serve" &&
     command !== "job" &&
-    command !== "project"
+    command !== "project" &&
+    command !== "discover" &&
+    command !== "palette"
   ) {
     throw new CliError(
-      `Unknown command "${command}". Expected init, list, inspect, render, dev, board, capture, validate, export, matrix, diff, doctor, clean, graph, baseline, ci, mcp, serve, job, or project.`,
+      `Unknown command "${command}". Expected init, list, inspect, render, dev, board, capture, validate, export, matrix, diff, doctor, clean, graph, baseline, ci, mcp, serve, job, project, discover, or palette.`,
       ExitCode.Usage,
     );
   }
@@ -304,6 +329,7 @@ export function parseArgv(argv: string[]): ParsedCli {
   let screenshots = false;
   let capsule = false;
   let schema = false;
+  let dryRun = false;
   let formats: RenderFormat[] = ["svg"];
   let out: string | undefined;
   let optimize = false;
@@ -337,6 +363,15 @@ export function parseArgv(argv: string[]): ParsedCli {
         break;
       case "--schema":
         schema = true;
+        break;
+      case "--dry-run":
+        if (command !== "discover") {
+          throw new CliError(
+            "--dry-run is only valid with discover",
+            ExitCode.Usage,
+          );
+        }
+        dryRun = true;
         break;
       case "--optimize":
         if (command !== "render") {
@@ -1092,6 +1127,139 @@ export function parseArgv(argv: string[]): ParsedCli {
         );
       }
       return { command: "project", flags: globals };
+    }
+    case "discover": {
+      if (host !== undefined || port !== undefined) {
+        throw new CliError(
+          "discover does not accept --host or --port",
+          ExitCode.Usage,
+        );
+      }
+      if (
+        schema ||
+        capsule ||
+        output ||
+        screenshots ||
+        optimize ||
+        service ||
+        out !== undefined ||
+        design !== undefined ||
+        designs !== undefined ||
+        variant !== undefined ||
+        selector !== undefined ||
+        tag !== undefined ||
+        status !== undefined ||
+        url !== undefined ||
+        againstBaseline ||
+        matrixArgs.length > 0
+      ) {
+        throw new CliError(
+          "discover only accepts --dry-run, --json, and --root",
+          ExitCode.Usage,
+        );
+      }
+      const actionToken = positionals[0];
+      if (actionToken === undefined) {
+        return {
+          command: "discover",
+          flags: { ...globals, action: "inventory", dryRun },
+        };
+      }
+      if (actionToken !== "assets" && actionToken !== "tokens") {
+        throw new CliError(
+          'Usage: motif discover [--dry-run] [--json] [--root dir] | motif discover assets|tokens [--json] [--root dir]',
+          ExitCode.Usage,
+        );
+      }
+      if (positionals.length > 1) {
+        throw new CliError(
+          `Unexpected argument "${positionals[1]}"`,
+          ExitCode.Usage,
+        );
+      }
+      if (dryRun && actionToken !== undefined) {
+        throw new CliError(
+          "--dry-run is only valid with motif discover (full inventory)",
+          ExitCode.Usage,
+        );
+      }
+      return {
+        command: "discover",
+        flags: { ...globals, action: actionToken, dryRun },
+      };
+    }
+    case "palette": {
+      if (host !== undefined || port !== undefined) {
+        throw new CliError(
+          "palette does not accept --host or --port",
+          ExitCode.Usage,
+        );
+      }
+      if (dryRun) {
+        throw new CliError(
+          "--dry-run is only valid with discover",
+          ExitCode.Usage,
+        );
+      }
+      if (
+        schema ||
+        capsule ||
+        output ||
+        screenshots ||
+        optimize ||
+        service ||
+        out !== undefined ||
+        design !== undefined ||
+        designs !== undefined ||
+        variant !== undefined ||
+        selector !== undefined ||
+        tag !== undefined ||
+        status !== undefined ||
+        url !== undefined ||
+        againstBaseline ||
+        matrixArgs.length > 0
+      ) {
+        throw new CliError(
+          "palette only accepts --json and --root",
+          ExitCode.Usage,
+        );
+      }
+      const action = positionals[0];
+      if (action !== "extract" && action !== "inspect") {
+        throw new CliError(
+          "Usage: motif palette extract <image> [--json] [--root dir] | motif palette inspect [--json] [--root dir]",
+          ExitCode.Usage,
+        );
+      }
+      if (action === "inspect") {
+        if (positionals.length > 1) {
+          throw new CliError(
+            `Unexpected argument "${positionals[1]}"`,
+            ExitCode.Usage,
+          );
+        }
+        return {
+          command: "palette",
+          flags: { ...globals, action: "inspect", image: undefined },
+        };
+      }
+      const image = positionals[1];
+      if (image === undefined) {
+        throw new CliError(
+          "Usage: motif palette extract <image> [--json] [--root dir]",
+          ExitCode.Usage,
+        );
+      }
+      if (positionals.length > 2) {
+        throw new CliError(
+          `Unexpected argument "${positionals[2]}"`,
+          ExitCode.Usage,
+        );
+      }
+      return {
+        command: "palette",
+        flags: { ...globals, action: "extract", image },
+      };
     }
     default: {
       const exhaustive: never = command;

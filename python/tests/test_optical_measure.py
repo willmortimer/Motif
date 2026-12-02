@@ -116,3 +116,41 @@ def test_two_components_report_gap_width() -> None:
     assert gap.value is not None
     # Blocks end at x=19 and start at x=44 → center-to-center gap ≈ 25.
     assert 20.0 <= gap.value <= 30.0
+
+
+def test_analysis_modes_luminance_and_named_component() -> None:
+    # Opaque red disk on transparent canvas; luminance vs white still sees ink.
+    image = _centered_disk()
+    image[image[:, :, 3] > 0, 0] = 220
+    image[image[:, :, 3] > 0, 1] = 20
+    image[image[:, :, 3] > 0, 2] = 20
+
+    alpha_report = measure_optical(
+        image,
+        artifact_sha256=_ZERO_SHA,
+        analysis_mode="alpha",
+    )
+    assert _by_name(alpha_report, "ink-centroid").value is not None
+
+    lum_report = measure_optical(
+        image,
+        artifact_sha256=_ZERO_SHA,
+        analysis_mode="luminance",
+        background="#ffffff",
+    )
+    centroid = _by_name(lum_report, "ink-centroid")
+    assert centroid.detail.get("analysisMode") == "luminance"
+    assert abs(centroid.detail["x"] - 0.5) < 0.05
+
+    two = np.zeros((64, 64, 4), dtype=np.uint8)
+    two[16:48, 4:20] = (0, 0, 0, 255)
+    two[16:48, 44:60] = (0, 0, 0, 255)
+    named = measure_optical(
+        two,
+        artifact_sha256=_ZERO_SHA,
+        analysis_mode="named-component",
+    )
+    gap = _by_name(named, "gap-width")
+    assert gap.detail["componentCount"] == 2
+    assert gap.detail["namedComponents"] == ["component-1", "component-2"]
+    assert _by_name(named, "ink-centroid").detail.get("componentCount") == 2

@@ -14,9 +14,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@motif/contracts": "workspace:*",
     "@motif/core": "workspace:*",
     "@motif/identity": "workspace:*",
+    "colorjs.io": "^0.5.2",
     "jiti": "^2.4.2",
+    "postcss": "^8.5.6",
     "tinyglobby": "^0.2.17"
   },
   "devDependencies": {

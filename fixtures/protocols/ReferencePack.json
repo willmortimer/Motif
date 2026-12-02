@@ -1,0 +1,21 @@
+{
+  "contract": "ReferencePack",
+  "expectedHash": "8244358278a8b176cbff7c4e8cba3bdd859793add27f1e6b17f8b905b2bc5436",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "kage-identity-study",
+    "identity": "kage",
+    "brief": "Develop a restrained security identity.",
+    "references": [
+      {
+        "id": "primary-concept",
+        "file": "references/primary.png",
+        "role": "symbol",
+        "importance": "primary",
+        "preserve": [
+          "silhouette"
+        ]
+      }
+    ]
+  }
+}

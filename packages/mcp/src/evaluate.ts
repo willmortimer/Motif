@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import { postServiceJson, toolPayload } from "./service.ts";
 
 export type EvaluateMode = "engineering" | "perceptual" | "critique";
@@ -14,26 +12,15 @@ export interface EvaluateArgs {
   /** Caller-supplied critique text only. Motif does not generate critique. */
   summary?: string;
   observationId?: string;
-  /** Optional project root for /api/v1/compare when rasters are present. */
+  /** Optional project root (unused for checks; kept for call-site stability). */
   root?: string;
-  purpose?: "regression" | "identity";
-  alignment?: string;
-  background?: string;
-  renderer?: string;
-  /** HxWx4 uint8 nested lists for optional evaluation.compare submission. */
-  left?: number[][][];
-  right?: number[][][];
 }
 
 /**
  * Call Motif evaluation checks / critique store. Critique text is caller-supplied.
- * When left/right rasters are present, POSTs /api/v1/compare (no critique generation).
+ * Does not accept left/right raster or RGBA arrays — use compare_artifacts.
  */
 export async function evaluateViaService(args: EvaluateArgs) {
-  if (args.left !== undefined && args.right !== undefined) {
-    return postCompare(args);
-  }
-
   const mode = args.mode;
   if (mode === undefined) {
     return toolPayload(
@@ -41,7 +28,8 @@ export async function evaluateViaService(args: EvaluateArgs) {
         ok: false,
         code: "http_error",
         error:
-          "evaluate requires mode, or left and right rasters for evaluation.compare",
+          "evaluate requires mode (engineering | perceptual | critique); " +
+          "use compare_artifacts for artifact-id visual comparison",
       },
       true,
     );
@@ -106,49 +94,6 @@ export async function evaluateViaService(args: EvaluateArgs) {
     subjectId,
     summary,
     observationId,
-  });
-}
-
-async function postCompare(args: EvaluateArgs) {
-  const purpose = args.purpose;
-  const alignment = args.alignment?.trim() ?? "";
-  const background = args.background?.trim() ?? "";
-  const renderer = args.renderer?.trim() ?? "";
-  if (
-    purpose !== "regression" &&
-    purpose !== "identity"
-  ) {
-    return toolPayload(
-      {
-        ok: false,
-        code: "http_error",
-        error:
-          "evaluate compare requires purpose \"regression\" or \"identity\" with rasters",
-      },
-      true,
-    );
-  }
-  if (alignment.length === 0 || background.length === 0 || renderer.length === 0) {
-    return toolPayload(
-      {
-        ok: false,
-        code: "http_error",
-        error:
-          "evaluate compare requires alignment, background, and renderer with rasters",
-      },
-      true,
-    );
-  }
-
-  const projectRoot = path.resolve(args.root ?? process.cwd());
-  return postEvaluate("/api/v1/compare", {
-    projectRoot,
-    purpose,
-    alignment,
-    background,
-    renderer,
-    left: args.left,
-    right: args.right,
   });
 }
 

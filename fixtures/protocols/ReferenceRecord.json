@@ -1,0 +1,16 @@
+{
+  "contract": "ReferenceRecord",
+  "expectedHash": "f79df8a37189b5f5e168b8b869e011c4379d479ba6cb747badb78ab74ad84932",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "primary-concept",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mediaType": "image/png",
+    "role": "symbol",
+    "importance": "primary",
+    "group": "kage",
+    "description": "Primary symbol reference",
+    "packId": "kage-identity-study",
+    "kind": "original"
+  }
+}

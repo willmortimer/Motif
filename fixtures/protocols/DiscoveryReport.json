@@ -1,0 +1,22 @@
+{
+  "contract": "DiscoveryReport",
+  "expectedHash": "34821a60977ae8f63b08ff254427db8d4e60d1c52dd058b5988a41e4fcd68f6b",
+  "payload": {
+    "schemaVersion": 1,
+    "projectRoot": "/projects/demo",
+    "readOnly": true,
+    "assets": [
+      "assets/mark.svg"
+    ],
+    "colors": [
+      {
+        "schemaVersion": 1,
+        "kind": "source",
+        "name": "ink",
+        "original": "#171b20",
+        "normalized": "oklch(0.2 0.01 250)",
+        "provenance": "theme.css:4"
+      }
+    ]
+  }
+}

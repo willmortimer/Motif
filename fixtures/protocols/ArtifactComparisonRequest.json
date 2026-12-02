@@ -1,0 +1,13 @@
+{
+  "contract": "ArtifactComparisonRequest",
+  "expectedHash": "d61981870864610769c0b509b19fe740c45c168faffbb0ae4fe63ae963e33028",
+  "payload": {
+    "schemaVersion": 1,
+    "leftArtifactId": "left",
+    "rightArtifactId": "right",
+    "purpose": "identity",
+    "alignment": "ink-bounds",
+    "background": "transparent",
+    "resolution": 64
+  }
+}

@@ -2,6 +2,9 @@
 
 Does not edit design modules. The gallery may select a winner later; this
 module only retains published artifacts and advisory measurements.
+
+HTTP studies supply a ``design.render`` callback from
+``motif_server.optical.design_render``. Tests inject a local PNG callback.
 """
 
 from __future__ import annotations

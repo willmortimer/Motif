@@ -62,6 +62,44 @@ export interface GalleryReference {
   title?: string;
 }
 
+/** Reference row from POST /api/v1/references/list. */
+export interface ServiceReferenceRecord {
+  schemaVersion: number;
+  id: string;
+  sha256: string;
+  mediaType: string;
+  role: string;
+  importance: string;
+  group: string;
+  description: string;
+  packId: string | null;
+  kind: string;
+}
+
+export interface OpticalMeasurementRecord {
+  name: string;
+  value: number | null;
+  unit: string;
+  certainty: string;
+  detail?: Record<string, unknown>;
+}
+
+export interface OpticalStudyStopRecord {
+  parameter: string;
+  value: number | string | boolean;
+  artifactSha256: string;
+  measurements: readonly OpticalMeasurementRecord[];
+}
+
+export interface OpticalStudyResponse {
+  schemaVersion: number;
+  designId: string;
+  parameter: string;
+  stops: readonly OpticalStudyStopRecord[];
+  operation?: string;
+  selector?: string;
+}
+
 export interface GalleryIdentity {
   id: string;
   title: string;

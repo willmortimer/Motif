@@ -1,11 +1,21 @@
 export {
   createMotifMcpServer,
+  listMotifMcpToolNames,
   startMotifMcpServer,
 } from "./server.ts";
 
 export { listDesignsViaProject } from "./list.ts";
-export { observeDesign, OBSERVATION_KINDS } from "./observe.ts";
-export type { ObservationKind, ObserveArgs, ObservationResult } from "./observe.ts";
+export {
+  observeDesign,
+  observeViaSelector,
+  OBSERVATION_KINDS,
+} from "./observe.ts";
+export type {
+  ObservationKind,
+  ObserveArgs,
+  ObserveViaSelectorArgs,
+  ObservationResult,
+} from "./observe.ts";
 export { getReconstructionReceipt } from "./reconstruction.ts";
 export { reconstructViaService } from "./reconstruct.ts";
 export type { ReconstructArgs } from "./reconstruct.ts";
@@ -23,11 +33,34 @@ export type {
 } from "./identity-export.ts";
 export { renderDesignViaService } from "./render.ts";
 export { inspectArtifact } from "./inspect.ts";
-export { compareArtifacts } from "./compare.ts";
+export {
+  compareArtifacts,
+  containsPixelArrayInput,
+} from "./compare.ts";
+export type {
+  CompareAlignment,
+  CompareArtifactsArgs,
+  ComparePurpose,
+} from "./compare.ts";
 export { validateArtifact } from "./validate.ts";
 export { qualifyArtifact } from "./qualify.ts";
 export { evaluateViaService } from "./evaluate.ts";
 export { listOrGetJobs } from "./jobs.ts";
+export { readReferencePack, listReferences } from "./references.ts";
+export type {
+  ListReferencesArgs,
+  ReferencePackArgs,
+} from "./references.ts";
+export { opticalMeasure, opticalStudy } from "./optical.ts";
+export type {
+  OpticalAnalysisMode,
+  OpticalMeasureArgs,
+  OpticalStudyArgs,
+} from "./optical.ts";
+export { segmentFitByReference } from "./segment-fit.ts";
+export type { SegmentFitArgs } from "./segment-fit.ts";
+export { discoverSummary } from "./discover.ts";
+export type { DiscoverSummaryArgs } from "./discover.ts";
 export {
   fetchServiceJson,
   postServiceJson,

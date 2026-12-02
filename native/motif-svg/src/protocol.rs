@@ -118,6 +118,30 @@ pub struct ResolvedOut {
     pub nodes: Vec<ResolvedNode>,
 }
 
+/// Axis-aligned extrema for `motif-svg measure`.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct ExtremaOut {
+    #[serde(rename = "minX")]
+    pub min_x: f64,
+    #[serde(rename = "maxX")]
+    pub max_x: f64,
+    #[serde(rename = "minY")]
+    pub min_y: f64,
+    #[serde(rename = "maxY")]
+    pub max_y: f64,
+}
+
+/// Success payload for `motif-svg measure` (one SVG path `d`).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct MeasureOut {
+    pub ok: bool,
+    pub length: f64,
+    #[serde(rename = "nearestPoint")]
+    pub nearest_point: Option<[f64; 2]>,
+    pub extrema: ExtremaOut,
+    pub flattened: Vec<[f64; 2]>,
+}
+
 pub fn print_json<T: Serialize>(value: &T) -> ExitCode {
     match serde_json::to_string(value) {
         Ok(s) => {

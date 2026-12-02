@@ -7,6 +7,16 @@ export {
 } from "./constants.ts";
 
 export {
+  discoverAssets,
+  discoverInventory,
+  discoverTokens,
+  extractPaletteFromImage,
+  inspectPalette,
+  type DiscoverMode,
+  type DiscoverOptions,
+} from "./discover.ts";
+
+export {
   getBoard,
   getDesign,
   getIdentity,

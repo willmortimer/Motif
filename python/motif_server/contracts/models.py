@@ -28,6 +28,13 @@ MotifOperation = Literal[
     "optical.measure",
     "optical.study",
     "evaluation.compare",
+    "reference.register",
+    "reference.list",
+    "reference.pack",
+    "observation.generate",
+    "discover.inventory",
+    "palette.extract",
+    "study.contact-sheet",
 ]
 
 MeasurementCertainty = Literal["exact", "tolerance", "raster", "inferred", "unavailable"]
@@ -49,7 +56,7 @@ ReferenceAssetKind = Literal[
 
 EvaluationArea = Literal["engineering", "perceptual", "creative", "fidelity", "comparative"]
 
-ComparisonPurpose = Literal["regression", "identity"]
+ComparisonPurpose = Literal["regression", "identity", "reference-fidelity"]
 
 SpanKind = Literal["line", "circular-arc", "ellipse-arc", "quadratic", "cubic"]
 
@@ -502,6 +509,123 @@ class WordmarkSpacing(_StrictModel):
     sidebearings: dict[str, float]
     weightOffset: float
     axisSamples: list[WordmarkAxisSample]
+
+
+AnalysisMode = Literal["alpha", "luminance", "color-region", "named-component"]
+ReferenceRole = Literal[
+    "symbol",
+    "horizontal-lockup",
+    "app-icon",
+    "splash-screen",
+    "aesthetic-inspiration",
+    "context",
+    "other",
+]
+ReferenceImportance = Literal["primary", "supporting", "advisory"]
+ReferenceKind = Literal["original", "crop", "mask", "trace"]
+PaletteKind = Literal["source", "observed", "proposed"]
+IdentityRequirementRole = Literal[
+    "symbol",
+    "horizontal-lockup",
+    "vertical-lockup",
+    "menu-bar",
+    "favicon",
+    "app-icon",
+    "splash",
+    "hardware-mark",
+]
+ObservationKind = Literal[
+    "artwork",
+    "construction",
+    "contours",
+    "actual-size",
+    "boundary-difference",
+    "evaluation-board",
+]
+ComparisonAlignment = Literal["canvas", "ink-bounds", "explicit"]
+
+
+class RuntimeManifest(_StrictModel):
+    schemaVersion: SchemaVersion
+    version: str
+    python: str
+    motifSvg: str
+    gallery: str
+
+
+class ReferenceRecord(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    sha256: str
+    mediaType: str
+    role: ReferenceRole
+    importance: ReferenceImportance
+    group: str
+    description: str
+    packId: str | None
+    kind: ReferenceKind
+
+
+class ReferencePackEntry(_StrictModel):
+    id: str
+    file: str
+    role: ReferenceRole
+    importance: ReferenceImportance
+    preserve: list[str]
+
+
+class ReferencePack(_StrictModel):
+    schemaVersion: SchemaVersion
+    id: str
+    identity: str
+    brief: str
+    references: list[ReferencePackEntry]
+
+
+class ArtifactComparisonRequest(_StrictModel):
+    schemaVersion: SchemaVersion
+    leftArtifactId: str
+    rightArtifactId: str
+    purpose: ComparisonPurpose
+    alignment: ComparisonAlignment
+    background: str
+    resolution: int = Field(gt=0)
+
+
+class ObservationRequest(_StrictModel):
+    schemaVersion: SchemaVersion
+    selector: str
+    kind: ObservationKind
+    width: int = Field(gt=0)
+
+
+class PaletteColor(_StrictModel):
+    schemaVersion: SchemaVersion
+    kind: PaletteKind
+    name: str
+    original: str
+    normalized: str
+    provenance: str
+
+
+class DiscoveryReport(_StrictModel):
+    schemaVersion: SchemaVersion
+    projectRoot: str
+    readOnly: Literal[True]
+    assets: list[str]
+    colors: list[PaletteColor]
+
+
+class IdentityRequirementRow(_StrictModel):
+    role: IdentityRequirementRole
+    selector: str | None
+    present: bool
+
+
+class IdentityRequirements(_StrictModel):
+    schemaVersion: SchemaVersion
+    identityId: str
+    rows: list[IdentityRequirementRow]
 
 
 class ProjectBinding(_StrictModel):

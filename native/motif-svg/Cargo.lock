@@ -380,6 +380,7 @@ name = "motif-svg"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "kurbo",
  "resvg",
  "serde",
  "serde_json",

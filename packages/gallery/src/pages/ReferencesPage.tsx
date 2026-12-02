@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -17,6 +18,9 @@ import {
   ActualSizeToggle,
   BackgroundToggle,
 } from "../components/PreviewControls.tsx";
+import { OpticalStudyBoard } from "../optical-study-board.tsx";
+import { parseSelector } from "../api.ts";
+import { ProductContextMockups } from "../product-context-mockups.tsx";
 import {
   appendStudy,
   createStudyFromLocalFile,
@@ -26,22 +30,48 @@ import {
   updateStudyDimensions,
   type ReconstructionStudy,
 } from "../references-workspace/studies.ts";
-import type { GalleryReference, PreviewOptions } from "../types.ts";
+import {
+  artifactUrl,
+  fileToBase64,
+  listReferences,
+  registerReference,
+} from "../service-v1.ts";
+import type {
+  GalleryDesign,
+  GalleryIdentity,
+  PreviewOptions,
+  ServiceReferenceRecord,
+} from "../types.ts";
 
 interface ReferencesPageProps {
-  references: readonly GalleryReference[] | undefined;
+  projectRoot: string;
+  designs: readonly GalleryDesign[];
+  identities: readonly GalleryIdentity[];
   preview: PreviewOptions;
   onPreviewChange: (next: PreviewOptions) => void;
 }
 
 const DROP_HINT =
-  "Drop a local image file here, or choose one below. Files stay in the browser (object URLs only).";
+  "Drop a local image file to register it with the project reference service.";
 
 function isImageFile(file: File): boolean {
   if (file.type.startsWith("image/")) {
     return true;
   }
   return /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(file.name);
+}
+
+function slugBaseName(file: File): string {
+  const stem = file.name.replace(/\.[^.]+$/, "");
+  const safe = stem.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return safe.length > 0 ? safe : "reference";
+}
+
+function defaultMediaType(file: File): string {
+  if (file.type && file.type.length > 0) {
+    return file.type;
+  }
+  return /\.svg$/i.test(file.name) ? "image/svg+xml" : "image/png";
 }
 
 function measureImage(
@@ -91,58 +121,122 @@ function SegmentPanel({
   );
 }
 
+function resolveMarkSelector(
+  identities: readonly GalleryIdentity[],
+): { designId: string; variantId: string } | null {
+  for (const identity of identities) {
+    const primary = identity.marks.primary?.trim();
+    if (!primary) {
+      continue;
+    }
+    try {
+      return parseSelector(primary);
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 export function ReferencesPage({
-  references,
+  projectRoot,
+  designs,
+  identities,
   preview,
   onPreviewChange,
 }: ReferencesPageProps) {
-  const projectRefs = references ?? [];
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const objectUrlsRef = useRef<readonly string[]>([]);
+
+  const [registry, setRegistry] = useState<readonly ServiceReferenceRecord[]>(
+    [],
+  );
+  const [listError, setListError] = useState<string | null>(null);
+  const [listLoading, setListLoading] = useState(true);
+  const [selectedRefId, setSelectedRefId] = useState<string | null>(null);
 
   const [studies, setStudies] = useState<readonly ReconstructionStudy[]>([]);
   const [selectedStudyId, setSelectedStudyId] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
 
+  const markSelector = useMemo(
+    () => resolveMarkSelector(identities),
+    [identities],
+  );
+
+  const reloadReferences = useCallback(async () => {
+    setListLoading(true);
+    setListError(null);
+    try {
+      const rows = await listReferences(projectRoot);
+      setRegistry(rows);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setListError(message);
+    } finally {
+      setListLoading(false);
+    }
+  }, [projectRoot]);
+
+  useEffect(() => {
+    void reloadReferences();
+  }, [reloadReferences]);
+
+  const selectedRegistry = registry.find((entry) => entry.id === selectedRefId);
   const selectedStudy = findStudyById(studies, selectedStudyId);
 
-  const registerObjectUrl = useCallback((url: string) => {
-    objectUrlsRef.current = [...objectUrlsRef.current, url];
-  }, []);
-
-  const branchFromFile = useCallback(
-    (file: File) => {
+  const registerFile = useCallback(
+    async (file: File) => {
       if (!isImageFile(file)) {
         setImportError("Choose a local image file.");
         return;
       }
       setImportError(null);
-      const objectUrl = URL.createObjectURL(file);
-      registerObjectUrl(objectUrl);
-      const study = createStudyFromLocalFile(file, objectUrl);
-      setStudies((current) => appendStudy(current, study));
-      setSelectedStudyId(study.id);
-      void measureImage(objectUrl)
-        .then(({ width, height }) => {
-          setStudies((current) =>
-            updateStudyDimensions(current, study.id, width, height),
-          );
-        })
-        .catch(() => {
-          setStudies((current) =>
-            updateStudyDimensions(current, study.id, 512, 512),
-          );
+      try {
+        const record = await registerReference({
+          projectRoot,
+          id: `${slugBaseName(file)}-${Date.now()}`,
+          role: "aesthetic-inspiration",
+          importance: "supporting",
+          group: "gallery-import",
+          description: `Imported from ${file.name}`,
+          mediaType: defaultMediaType(file),
+          bytesBase64: await fileToBase64(file),
         });
+        await reloadReferences();
+        setSelectedRefId(record.id);
+        const artifactSrc = artifactUrl(record.sha256);
+        const study = {
+          ...createStudyFromLocalFile(file, artifactSrc),
+          id: record.id,
+          label: file.name,
+        };
+        setStudies((current) => appendStudy(current, study));
+        setSelectedStudyId(study.id);
+        void measureImage(artifactSrc)
+          .then(({ width, height }) => {
+            setStudies((current) =>
+              updateStudyDimensions(current, study.id, width, height),
+            );
+          })
+          .catch(() => {
+            setStudies((current) =>
+              updateStudyDimensions(current, study.id, 512, 512),
+            );
+          });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        setImportError(message);
+      }
     },
-    [registerObjectUrl],
+    [projectRoot, reloadReferences],
   );
 
   const onFileInput = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     if (file) {
-      branchFromFile(file);
+      void registerFile(file);
     }
     event.currentTarget.value = "";
   };
@@ -162,28 +256,27 @@ export function ReferencesPage({
     setDragActive(false);
     const file = event.dataTransfer.files[0];
     if (file) {
-      branchFromFile(file);
+      void registerFile(file);
     }
   };
 
-  useEffect(() => {
-    return () => {
-      for (const url of objectUrlsRef.current) {
-        URL.revokeObjectURL(url);
-      }
-    };
-  }, []);
-
   const stageRows = selectedStudy ? stageHistoryRows(selectedStudy) : [];
   const notes = selectedStudy?.segmentNotes;
+  const registryPreviewSrc = selectedRegistry
+    ? artifactUrl(selectedRegistry.sha256)
+    : null;
   const pixelWidth = selectedStudy?.pixelWidth ?? 512;
   const pixelHeight = selectedStudy?.pixelHeight ?? 512;
   const viewBox = defaultViewBox(pixelWidth, pixelHeight);
+  const previewSrc =
+    selectedRegistry && registryPreviewSrc
+      ? registryPreviewSrc
+      : selectedStudy?.objectUrl;
 
   return (
     <Layout
       title="References"
-      subtitle="Import workspace for reconstruction studies"
+      subtitle="Reference registry, product contexts, and optical studies"
       breadcrumbs={[{ label: "References" }]}
       controls={
         <div className="flex flex-col gap-3">
@@ -220,10 +313,67 @@ export function ReferencesPage({
           />
 
           <section className="rounded-[14px] border border-line bg-surface p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="m-0 text-[0.9rem] font-medium">Registry</h2>
+              <button
+                type="button"
+                className="rounded-md border border-line px-2 py-0.5 text-[0.75rem] text-paper-muted hover:text-paper"
+                onClick={() => void reloadReferences()}
+                disabled={listLoading}
+              >
+                Reload
+              </button>
+            </div>
+            {listError ? (
+              <p className="m-0 text-[0.8125rem] text-amber-100" role="alert">
+                {listError}
+              </p>
+            ) : listLoading ? (
+              <p className="m-0 text-[0.8125rem] text-paper-muted">Loading…</p>
+            ) : registry.length === 0 ? (
+              <p className="m-0 text-[0.8125rem] text-paper-muted">
+                No references yet. Import an image to register one.
+              </p>
+            ) : (
+              <ul className="m-0 grid list-none gap-1.5 p-0">
+                {registry.map((entry) => {
+                  const active = entry.id === selectedRefId;
+                  return (
+                    <li key={entry.id}>
+                      <button
+                        type="button"
+                        className={[
+                          "w-full rounded-lg border px-2.5 py-2 text-left text-[0.78rem]",
+                          active
+                            ? "border-accent bg-ink-raised text-paper"
+                            : "border-line bg-transparent text-paper-muted hover:border-paper-muted/40 hover:text-paper",
+                        ].join(" ")}
+                        onClick={() => {
+                          setSelectedRefId(entry.id);
+                          setSelectedStudyId(entry.id);
+                        }}
+                      >
+                        <span className="block truncate font-mono">{entry.id}</span>
+                        <span className="block truncate text-paper-faint">
+                          {entry.role} · {entry.importance}
+                        </span>
+                        <span className="block truncate text-paper-faint">
+                          group {entry.group || "—"}
+                          {entry.packId ? ` · pack ${entry.packId}` : ""}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section className="rounded-[14px] border border-line bg-surface p-3">
             <h2 className="m-0 mb-2 text-[0.9rem] font-medium">Studies</h2>
             {studies.length === 0 ? (
               <p className="m-0 text-[0.8125rem] text-paper-muted">
-                No studies yet. Import an image to start the first branch.
+                Registered imports also open as local study branches.
               </p>
             ) : (
               <ul className="m-0 grid list-none gap-1.5 p-0">
@@ -252,41 +402,34 @@ export function ReferencesPage({
               </ul>
             )}
           </section>
-
-          {projectRefs.length > 0 ? (
-            <section className="rounded-[14px] border border-line bg-surface p-3">
-              <h2 className="m-0 mb-2 text-[0.9rem] font-medium">
-                Project references
-              </h2>
-              <ul className="m-0 grid list-none gap-1.5 p-0 text-[0.8125rem] text-paper-muted">
-                {projectRefs.map((entry) => (
-                  <li key={entry.id}>
-                    <strong className="font-mono text-paper">{entry.id}</strong>
-                    {entry.title ? (
-                      <span className="ml-1.5">{entry.title}</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
         </aside>
 
         <section className="grid min-h-[360px] gap-2">
-          {selectedStudy ? (
+          {previewSrc && (selectedRegistry || selectedStudy) ? (
             <>
-              <h2 className="m-0 text-base">{selectedStudy.label}</h2>
+              <h2 className="m-0 text-base">
+                {selectedRegistry?.id ?? selectedStudy?.label}
+              </h2>
               <ArtboardViewport
-                src={selectedStudy.objectUrl}
-                alt={selectedStudy.label}
+                src={previewSrc}
+                alt={selectedRegistry?.id ?? selectedStudy?.label ?? ""}
                 pixelWidth={pixelWidth}
                 pixelHeight={pixelHeight}
                 viewBox={viewBox}
                 options={preview}
               />
               <p className="m-0 text-[0.8125rem] text-paper-muted">
-                <code>{selectedStudy.id}</code> — local preview (
-                {pixelWidth}×{pixelHeight})
+                {selectedRegistry ? (
+                  <>
+                    <code>{selectedRegistry.id}</code> — service artifact (
+                    {selectedRegistry.mediaType})
+                  </>
+                ) : selectedStudy ? (
+                  <>
+                    <code>{selectedStudy.id}</code> — local preview (
+                    {pixelWidth}×{pixelHeight})
+                  </>
+                ) : null}
               </p>
             </>
           ) : (
@@ -333,8 +476,7 @@ export function ReferencesPage({
               </ol>
             )}
             <p className="mb-0 mt-2 text-[0.75rem] leading-snug text-paper-muted">
-              Pipeline order: {STUDY_GENERATE_STAGES.join(" → ")}. Only stages
-              that actually ran are marked done.
+              Pipeline order: {STUDY_GENERATE_STAGES.join(" → ")}.
             </p>
           </section>
 
@@ -373,7 +515,7 @@ export function ReferencesPage({
 
           <SegmentPanel
             title="Candidates"
-            emptyMessage="No candidates yet. study.generate publishes candidate ids when the pipeline completes segment and later stages."
+            emptyMessage="No candidates yet. study.generate publishes candidate ids when the pipeline completes."
           >
             {notes?.candidateIds && notes.candidateIds.length > 0 ? (
               <ul className="m-0 grid list-none gap-1 p-0 font-mono text-[0.78rem]">
@@ -389,6 +531,18 @@ export function ReferencesPage({
             ) : null}
           </SegmentPanel>
         </aside>
+      </div>
+
+      <div className="mt-6 grid gap-6">
+        {markSelector ? (
+          <ProductContextMockups
+            projectRoot={projectRoot}
+            markDesignId={markSelector.designId}
+            markVariantId={markSelector.variantId}
+            onRegistered={() => void reloadReferences()}
+          />
+        ) : null}
+        <OpticalStudyBoard projectRoot={projectRoot} designs={designs} />
       </div>
     </Layout>
   );
@@ -475,7 +629,7 @@ function ImportDropTarget({
           tone="accent"
           onClick={() => fileInputRef.current?.click()}
         >
-          Branch new study…
+          Register reference…
         </Button>
       </div>
     </div>

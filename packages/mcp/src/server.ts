@@ -8,6 +8,7 @@ import {
   renderBoardViaService,
 } from "./board-export.ts";
 import { compareArtifacts } from "./compare.ts";
+import { discoverSummary } from "./discover.ts";
 import { evaluateViaService } from "./evaluate.ts";
 import {
   exportIdentityViaService,
@@ -16,11 +17,18 @@ import {
 import { inspectArtifact } from "./inspect.ts";
 import { listOrGetJobs } from "./jobs.ts";
 import { listDesignsViaProject } from "./list.ts";
-import { OBSERVATION_KINDS, observeDesign } from "./observe.ts";
+import {
+  OBSERVATION_KINDS,
+  observeDesign,
+  observeViaSelector,
+} from "./observe.ts";
+import { opticalMeasure, opticalStudy } from "./optical.ts";
 import { qualifyArtifact } from "./qualify.ts";
 import { getReconstructionReceipt } from "./reconstruction.ts";
 import { reconstructViaService } from "./reconstruct.ts";
+import { readReferencePack } from "./references.ts";
 import { renderDesignViaService } from "./render.ts";
+import { segmentFitByReference } from "./segment-fit.ts";
 import { toolPayload } from "./service.ts";
 import { validateArtifact } from "./validate.ts";
 
@@ -86,15 +94,42 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
 
   server.tool(
     "compare_artifacts",
-    "Name two artifact ids for comparison. Does not invent a preference.",
+    "Compare two stored artifacts by id via POST /api/v1/compare/artifacts. Rejects pixel/rgba/raster arrays. Does not invent a preference.",
     {
       leftArtifactId: z.string(),
       rightArtifactId: z.string(),
+      purpose: z
+        .enum(["regression", "identity", "reference-fidelity"])
+        .optional(),
+      alignment: z.enum(["canvas", "ink-bounds", "explicit"]).optional(),
+      background: z.string().optional(),
+      resolution: z.number().optional(),
+      // Declared so presence is validated into the handler and rejected
+      // before any HTTP request (Zod would otherwise strip unknown keys).
+      pixels: z.unknown().optional(),
+      rgba: z.unknown().optional(),
+      raster: z.unknown().optional(),
+      left: z.unknown().optional(),
+      right: z.unknown().optional(),
     },
     async (args) =>
       compareArtifacts({
+        ...(root !== undefined ? { root } : {}),
         leftArtifactId: args.leftArtifactId,
         rightArtifactId: args.rightArtifactId,
+        ...(args.purpose !== undefined ? { purpose: args.purpose } : {}),
+        ...(args.alignment !== undefined ? { alignment: args.alignment } : {}),
+        ...(args.background !== undefined
+          ? { background: args.background }
+          : {}),
+        ...(args.resolution !== undefined
+          ? { resolution: args.resolution }
+          : {}),
+        ...(args.pixels !== undefined ? { pixels: args.pixels } : {}),
+        ...(args.rgba !== undefined ? { rgba: args.rgba } : {}),
+        ...(args.raster !== undefined ? { raster: args.raster } : {}),
+        ...(args.left !== undefined ? { left: args.left } : {}),
+        ...(args.right !== undefined ? { right: args.right } : {}),
       }),
   );
 
@@ -233,7 +268,7 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
 
   server.tool(
     "evaluate",
-    "Run engineering/perceptual checks, store caller-supplied critique text, or POST evaluation.compare when rasters are present (no model provider)",
+    "Run engineering/perceptual checks or store caller-supplied critique text. Does not accept raster/RGBA arrays — use compare_artifacts.",
     {
       mode: z.enum(["engineering", "perceptual", "critique"]).optional(),
       revisionHash: z.string().optional(),
@@ -243,12 +278,6 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
       observationB: z.record(z.string(), z.unknown()).optional(),
       summary: z.string().optional(),
       observationId: z.string().optional(),
-      purpose: z.enum(["regression", "identity"]).optional(),
-      alignment: z.string().optional(),
-      background: z.string().optional(),
-      renderer: z.string().optional(),
-      left: z.array(z.array(z.array(z.number()))).optional(),
-      right: z.array(z.array(z.array(z.number()))).optional(),
     },
     async (args) =>
       evaluateViaService({
@@ -271,14 +300,6 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
         ...(args.observationId !== undefined
           ? { observationId: args.observationId }
           : {}),
-        ...(args.purpose !== undefined ? { purpose: args.purpose } : {}),
-        ...(args.alignment !== undefined ? { alignment: args.alignment } : {}),
-        ...(args.background !== undefined
-          ? { background: args.background }
-          : {}),
-        ...(args.renderer !== undefined ? { renderer: args.renderer } : {}),
-        ...(args.left !== undefined ? { left: args.left } : {}),
-        ...(args.right !== undefined ? { right: args.right } : {}),
       }),
   );
 
@@ -309,6 +330,107 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
   );
 
   server.tool(
+    "observe_by_selector",
+    "Generate an observation for a design selector via POST /api/v1/observations/generate (may return observation_render_required)",
+    {
+      selector: z.string(),
+      kind: z.enum(OBSERVATION_KINDS),
+      width: z.number(),
+    },
+    async (args) =>
+      observeViaSelector({
+        ...(root !== undefined ? { root } : {}),
+        selector: args.selector,
+        kind: args.kind,
+        width: args.width,
+      }),
+  );
+
+  server.tool(
+    "reference_pack",
+    "Read a Motif reference pack via POST /api/v1/references/pack",
+    {
+      path: z.string(),
+    },
+    async (args) =>
+      readReferencePack({
+        ...(root !== undefined ? { root } : {}),
+        path: args.path,
+      }),
+  );
+
+  server.tool(
+    "discover_summary",
+    "Return a project discover inventory when a discover HTTP route exists; otherwise points at motif discover --json",
+    {},
+    async () =>
+      discoverSummary({
+        ...(root !== undefined ? { root } : {}),
+      }),
+  );
+
+  server.tool(
+    "segment_fit",
+    "Fit geometric segments for a reference contour via POST /api/v1/segment-fit. Accepts referenceId and contourId only — no nested RGBA/point arrays.",
+    {
+      referenceId: z.string(),
+      contourId: z.string(),
+      points: z.unknown().optional(),
+      pixels: z.unknown().optional(),
+      rgba: z.unknown().optional(),
+    },
+    async (args) =>
+      segmentFitByReference({
+        ...(root !== undefined ? { root } : {}),
+        referenceId: args.referenceId,
+        contourId: args.contourId,
+        ...(args.points !== undefined ? { points: args.points } : {}),
+        ...(args.pixels !== undefined ? { pixels: args.pixels } : {}),
+        ...(args.rgba !== undefined ? { rgba: args.rgba } : {}),
+      }),
+  );
+
+  server.tool(
+    "optical_measure",
+    "Measure optical properties of a stored PNG artifact via POST /api/v1/optical/measure",
+    {
+      artifactSha256: z.string(),
+      analysisMode: z
+        .enum(["alpha", "luminance", "color-region", "named-component"])
+        .optional(),
+      background: z.string().optional(),
+    },
+    async (args) =>
+      opticalMeasure({
+        ...(root !== undefined ? { root } : {}),
+        artifactSha256: args.artifactSha256,
+        ...(args.analysisMode !== undefined
+          ? { analysisMode: args.analysisMode }
+          : {}),
+        ...(args.background !== undefined
+          ? { background: args.background }
+          : {}),
+      }),
+  );
+
+  server.tool(
+    "optical_study",
+    "Run an optical parameter study via POST /api/v1/optical/study",
+    {
+      designId: z.string(),
+      parameter: z.string(),
+      stops: z.array(z.number()).optional(),
+    },
+    async (args) =>
+      opticalStudy({
+        ...(root !== undefined ? { root } : {}),
+        designId: args.designId,
+        parameter: args.parameter,
+        ...(args.stops !== undefined ? { stops: args.stops } : {}),
+      }),
+  );
+
+  server.tool(
     "get_reconstruction_receipt",
     "Read a study.generate reconstruction receipt from the Motif service",
     {
@@ -318,6 +440,17 @@ export function createMotifMcpServer(options: { root?: string } = {}): McpServer
   );
 
   return server;
+}
+
+/** Registered Motif MCP tool names (sorted). For list/smoke tests. */
+export function listMotifMcpToolNames(
+  options: { root?: string } = {},
+): string[] {
+  const server = createMotifMcpServer(options);
+  const registered = (
+    server as unknown as { _registeredTools: Record<string, unknown> }
+  )._registeredTools;
+  return Object.keys(registered).sort();
 }
 
 export async function startMotifMcpServer(

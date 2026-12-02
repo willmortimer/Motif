@@ -8,33 +8,81 @@ scalar summary and may be null when a metric does not apply.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 import cv2
 import numpy as np
 
-from motif_server.contracts.models import OpticalMeasurement, OpticalReport
+from motif_server.contracts.models import AnalysisMode, OpticalMeasurement, OpticalReport
+from motif_server.optical.survival import assess_component_survival
 
 _ALPHA_THRESHOLD = 0
 _CIRCULARITY_MIN = 0.85
 _ASPECT_TOLERANCE = 0.15
-_SMALL_SIZE_PX = 16
+_LUMINANCE_DELTA = 12.0
+_COLOR_REGION_DELTA = 28.0
+_HEX_RE = re.compile(
+    r"^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+)
 
 
-def measure_optical(image: np.ndarray, *, artifact_sha256: str) -> OpticalReport:
-    """Compute advisory optical measurements for one HxWx4 uint8 RGBA image."""
+def measure_optical(
+    image: np.ndarray,
+    *,
+    artifact_sha256: str,
+    analysis_mode: AnalysisMode = "alpha",
+    background: str | tuple[int, ...] | list[int] | None = None,
+) -> OpticalReport:
+    """Compute advisory optical measurements for one HxWx4 uint8 RGBA image.
+
+    ``analysis_mode`` selects how foreground ink is derived:
+
+    - ``alpha`` (default): nonzero alpha
+    - ``luminance``: composite over ``background``, then luminance delta
+    - ``color-region``: non-background color clusters
+    - ``named-component``: same mask as alpha, with component count emphasized
+    """
     rgba = _require_rgba(image)
     height, width = rgba.shape[:2]
+    mode: AnalysisMode = analysis_mode
+    if mode not in {"alpha", "luminance", "color-region", "named-component"}:
+        raise ValueError(f"unsupported analysis_mode {analysis_mode!r}")
+
+    foreground, mode_detail = _foreground_for_mode(
+        rgba,
+        mode=mode,
+        background=background,
+    )
+    # Mass / centroid still use alpha when present; luminance modes fall back
+    # to a binary mass field derived from the foreground mask.
     alpha = rgba[:, :, 3].astype(np.float64)
-    foreground = alpha > _ALPHA_THRESHOLD
+    if mode == "alpha":
+        mass = alpha
+    else:
+        mass = foreground.astype(np.float64) * 255.0
+
     measurements = [
-        _ink_centroid(alpha, width=width, height=height),
-        _mass_quadrants(alpha, width=width, height=height),
+        _ink_centroid(mass, width=width, height=height),
+        _mass_quadrants(mass, width=width, height=height),
         _stroke_weight(foreground),
-        _gap_width(foreground),
+        _gap_width(foreground, named=(mode == "named-component")),
         _overshoot(foreground),
-        _small_size_survival(alpha, foreground),
+        _small_size_survival(foreground),
     ]
+    if mode_detail:
+        # Attach analysis provenance on the first measurement without changing names.
+        first = measurements[0]
+        detail = dict(first.detail)
+        detail["analysisMode"] = mode
+        detail.update(mode_detail)
+        measurements[0] = OpticalMeasurement(
+            name=first.name,
+            value=first.value,
+            unit=first.unit,
+            certainty=first.certainty,
+            detail=detail,
+        )
     return OpticalReport(
         schemaVersion=1,
         artifactSha256=artifact_sha256,
@@ -50,6 +98,87 @@ def _require_rgba(image: np.ndarray) -> np.ndarray:
     if image.dtype != np.uint8:
         raise ValueError("image dtype must be uint8")
     return image
+
+
+def _foreground_for_mode(
+    rgba: np.ndarray,
+    *,
+    mode: AnalysisMode,
+    background: str | tuple[int, ...] | list[int] | None,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    if mode == "alpha" or mode == "named-component":
+        foreground = rgba[:, :, 3] > _ALPHA_THRESHOLD
+        detail: dict[str, Any] = {}
+        if mode == "named-component":
+            detail["componentCount"] = _component_count(foreground)
+        return foreground, detail
+
+    if mode == "luminance":
+        bg = _parse_background(background, default=(255, 255, 255))
+        composed = _composite_rgb(rgba, bg)
+        lum = _bt601_luminance(composed)
+        bg_lum = _bt601_luminance(np.array([[bg]], dtype=np.uint8))[0, 0]
+        foreground = np.abs(lum - bg_lum) >= _LUMINANCE_DELTA
+        return foreground, {"background": list(bg), "luminanceDelta": _LUMINANCE_DELTA}
+
+    if mode == "color-region":
+        bg = _parse_background(background, default=(255, 255, 255))
+        composed = _composite_rgb(rgba, bg)
+        diff = np.linalg.norm(composed.astype(np.float64) - np.asarray(bg, dtype=np.float64), axis=2)
+        foreground = diff >= _COLOR_REGION_DELTA
+        return foreground, {
+            "background": list(bg),
+            "colorRegionDelta": _COLOR_REGION_DELTA,
+        }
+
+    raise ValueError(f"unsupported analysis_mode {mode!r}")
+
+
+def _parse_background(
+    background: str | tuple[int, ...] | list[int] | None,
+    *,
+    default: tuple[int, int, int],
+) -> tuple[int, int, int]:
+    if background is None:
+        return default
+    if isinstance(background, (tuple, list)):
+        if len(background) != 3:
+            raise ValueError("background RGB must have three channels")
+        return (int(background[0]), int(background[1]), int(background[2]))
+    if not isinstance(background, str):
+        raise TypeError("background must be a hex string or RGB triple")
+    text = background.strip()
+    match = _HEX_RE.match(text)
+    if match:
+        hex_body = match.group(1)
+        if len(hex_body) == 3:
+            hex_body = "".join(ch * 2 for ch in hex_body)
+        return (
+            int(hex_body[0:2], 16),
+            int(hex_body[2:4], 16),
+            int(hex_body[4:6], 16),
+        )
+    rgb = re.match(
+        r"^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if rgb:
+        return (int(rgb.group(1)), int(rgb.group(2)), int(rgb.group(3)))
+    raise ValueError(f"unsupported background color {background!r}")
+
+
+def _composite_rgb(rgba: np.ndarray, background: tuple[int, int, int]) -> np.ndarray:
+    rgb = rgba[:, :, :3].astype(np.float64)
+    alpha = rgba[:, :, 3].astype(np.float64) / 255.0
+    bg = np.asarray(background, dtype=np.float64)
+    composed = rgb * alpha[..., None] + bg * (1.0 - alpha[..., None])
+    return np.clip(composed, 0, 255).astype(np.uint8)
+
+
+def _bt601_luminance(rgb: np.ndarray) -> np.ndarray:
+    arr = rgb.astype(np.float64)
+    return 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
 
 
 def _ink_centroid(alpha: np.ndarray, *, width: int, height: int) -> OpticalMeasurement:
@@ -148,14 +277,17 @@ def _stroke_weight(foreground: np.ndarray) -> OpticalMeasurement:
     )
 
 
-def _gap_width(foreground: np.ndarray) -> OpticalMeasurement:
+def _gap_width(foreground: np.ndarray, *, named: bool = False) -> OpticalMeasurement:
     if not np.any(foreground):
+        detail: dict[str, Any] = {"componentCount": 0}
+        if named:
+            detail["namedComponents"] = []
         return OpticalMeasurement(
             name="gap-width",
             value=None,
             unit="px",
             certainty="inferred",
-            detail={"componentCount": 0},
+            detail=detail,
         )
 
     component_count, labels = cv2.connectedComponents(
@@ -163,13 +295,16 @@ def _gap_width(foreground: np.ndarray) -> OpticalMeasurement:
     )
     # Label 0 is background.
     ink_components = component_count - 1
+    detail = {"componentCount": ink_components}
+    if named:
+        detail["namedComponents"] = [f"component-{label}" for label in range(1, component_count)]
     if ink_components < 2:
         return OpticalMeasurement(
             name="gap-width",
             value=None,
             unit="px",
             certainty="raster",
-            detail={"componentCount": ink_components},
+            detail=detail,
         )
 
     min_gap = math.inf
@@ -188,15 +323,16 @@ def _gap_width(foreground: np.ndarray) -> OpticalMeasurement:
             value=None,
             unit="px",
             certainty="inferred",
-            detail={"componentCount": ink_components},
+            detail=detail,
         )
 
+    detail["minGap"] = min_gap
     return OpticalMeasurement(
         name="gap-width",
         value=min_gap,
         unit="px",
         certainty="raster",
-        detail={"componentCount": ink_components, "minGap": min_gap},
+        detail=detail,
     )
 
 
@@ -270,54 +406,24 @@ def _overshoot(foreground: np.ndarray) -> OpticalMeasurement:
     )
 
 
-def _small_size_survival(alpha: np.ndarray, foreground: np.ndarray) -> OpticalMeasurement:
-    height, width = alpha.shape
-    before_count = _component_count(foreground)
-
-    if before_count == 0:
+def _small_size_survival(foreground: np.ndarray) -> OpticalMeasurement:
+    report = assess_component_survival(foreground)
+    detail = report.as_detail()
+    detail["downsampledSize"] = 16
+    if report.component_count_before == 0:
         return OpticalMeasurement(
             name="small-size-survival",
             value=None,
             unit="flag",
             certainty="inferred",
-            detail={
-                "survived": False,
-                "downsampledSize": _SMALL_SIZE_PX,
-                "componentCountBefore": 0,
-                "componentCountAfter": 0,
-            },
+            detail=detail,
         )
-
-    # Preserve aspect: longest side becomes 16px.
-    if height >= width:
-        out_h = _SMALL_SIZE_PX
-        out_w = max(1, int(round(width * (_SMALL_SIZE_PX / height))))
-    else:
-        out_w = _SMALL_SIZE_PX
-        out_h = max(1, int(round(height * (_SMALL_SIZE_PX / width))))
-
-    # AREA downsample averages coverage so tiny features can vanish.
-    small = cv2.resize(
-        alpha.astype(np.float32),
-        (out_w, out_h),
-        interpolation=cv2.INTER_AREA,
-    )
-    small_fg = small > _ALPHA_THRESHOLD
-    after_count = _component_count(small_fg)
-    survived = after_count >= 1
     return OpticalMeasurement(
         name="small-size-survival",
-        value=1.0 if survived else 0.0,
+        value=1.0 if report.survived_at_16 else 0.0,
         unit="flag",
         certainty="raster",
-        detail={
-            "survived": survived,
-            "downsampledSize": _SMALL_SIZE_PX,
-            "downsampledWidth": out_w,
-            "downsampledHeight": out_h,
-            "componentCountBefore": before_count,
-            "componentCountAfter": after_count,
-        },
+        detail=detail,
     )
 
 

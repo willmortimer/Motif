@@ -33,6 +33,7 @@ from motif_server.api.preferences import build_preferences_router
 from motif_server.api.qualify import build_qualify_router
 from motif_server.api.recipes import build_recipes_router
 from motif_server.api.compare import build_compare_router
+from motif_server.api.references import build_references_router
 from motif_server.api.optical import build_optical_router
 from motif_server.api.segment_fit import build_segment_fit_router
 from motif_server.api.runner import JobRunner
@@ -246,6 +247,7 @@ def create_app(
     app.include_router(build_segment_fit_router())
     app.include_router(build_optical_router())
     app.include_router(build_compare_router())
+    app.include_router(build_references_router())
 
     return app
 

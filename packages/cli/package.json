@@ -12,7 +12,8 @@
   },
   "files": [
     "bin",
-    "src"
+    "src",
+    "templates"
   ],
   "scripts": {
     "start": "node ./bin/motif.mjs",

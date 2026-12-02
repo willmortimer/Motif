@@ -1,0 +1,10 @@
+{
+  "contract": "ObservationRequest",
+  "expectedHash": "a4e228169f9144c97cb3eced9cdfb6ec50908cef4b1215ebdf117308f09942a3",
+  "payload": {
+    "schemaVersion": 1,
+    "selector": "kage-seal/primary",
+    "kind": "construction",
+    "width": 768
+  }
+}

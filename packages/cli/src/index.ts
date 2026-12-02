@@ -5,6 +5,7 @@ import { runCi } from "./commands/ci.ts";
 import { runClean } from "./commands/clean.ts";
 import { runDev } from "./commands/dev.ts";
 import { runDiff } from "./commands/diff.ts";
+import { runDiscover, runPalette } from "./commands/discover.ts";
 import { runDoctor } from "./commands/doctor.ts";
 import { runExport } from "./commands/export.ts";
 import { runGraph } from "./commands/graph.ts";
@@ -31,6 +32,7 @@ export { runCi } from "./commands/ci.ts";
 export { runClean } from "./commands/clean.ts";
 export { runDev } from "./commands/dev.ts";
 export { runDiff } from "./commands/diff.ts";
+export { runDiscover, runPalette } from "./commands/discover.ts";
 export { runDoctor } from "./commands/doctor.ts";
 export { runExport } from "./commands/export.ts";
 export { runGraph } from "./commands/graph.ts";
@@ -135,6 +137,12 @@ export async function runCli(argv: string[]): Promise<number> {
         return ExitCode.Ok;
       case "project":
         await runProjectMigrate(parsed.flags);
+        return ExitCode.Ok;
+      case "discover":
+        await runDiscover(parsed.flags);
+        return ExitCode.Ok;
+      case "palette":
+        await runPalette(parsed.flags);
         return ExitCode.Ok;
       default: {
         const exhaustive: never = parsed;

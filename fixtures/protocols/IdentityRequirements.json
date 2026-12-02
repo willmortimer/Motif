@@ -1,0 +1,20 @@
+{
+  "contract": "IdentityRequirements",
+  "expectedHash": "52128760e5158fdb2e51905831e4a9219de2aa76026c0c1a5dd84b453caf84f2",
+  "payload": {
+    "schemaVersion": 1,
+    "identityId": "kage",
+    "rows": [
+      {
+        "role": "symbol",
+        "selector": "seal/primary",
+        "present": true
+      },
+      {
+        "role": "favicon",
+        "selector": null,
+        "present": false
+      }
+    ]
+  }
+}

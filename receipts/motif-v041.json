@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "milestone": "v0.4.1",
+  "testedBase": "c04b94d2f9c91a9e77b6f89518a5119a62ce836e",
+  "releaseCommit": "the commit that adds this file; its parent is testedBase",
+  "done": false,
+  "reason": "Runtime install, capsule init, doctor, pytest, verify, Rust tests, Playwright, MCP protocol, and a real three-stop optical study passed. No GitHub Actions workflow was added because the self-hosted runner label was not confirmed. The optical study returns three artifacts and measurements; it does not publish one combined contact-sheet image. Playwright did not click the new study board.",
+  "rows": [
+    {
+      "id": "installed-runtime-doctor",
+      "result": "pass",
+      "evidence": "scripts/install-motif.sh wrote ~/.local/share/motif/versions/0.4.1 with runtime.json, python/.venv, and bin/motif-svg. motif doctor --root /tmp/motif-host-6bvA reported pythonPath under that pin, not the git checkout."
+    },
+    {
+      "id": "capsule-init-preserves-host-agents",
+      "result": "pass",
+      "evidence": "Integrated init in /tmp/motif-host-6bvA left the host AGENTS.md byte-for-byte unchanged. Capsule init wrote motif/package.json with motif.runtime 0.4.1 and no dependencies, plus eight skill files."
+    },
+    {
+      "id": "python-tests",
+      "result": "pass",
+      "evidence": "cd python && uv run pytest: 177 passed. Includes reference registry, artifact compare, optical survival, and segment-fit by reference id."
+    },
+    {
+      "id": "javascript-verify",
+      "result": "pass",
+      "evidence": "mise run verify exit 0 in 61.66s."
+    },
+    {
+      "id": "rust-tests",
+      "result": "pass",
+      "evidence": "cargo test in native/motif-svg: 11 passed, including Kurbo length, nearest point, extrema, and flatten."
+    },
+    {
+      "id": "playwright",
+      "result": "pass",
+      "evidence": "pnpm exec playwright test: 5 passed in e2e/gallery.qualification.spec.ts. The suite does not open the new references study board."
+    },
+    {
+      "id": "optical-study-real-render",
+      "result": "pass",
+      "evidence": "POST /api/v1/optical/study for examples/showcase north-mark/aurora stroke stops 8, 16, and 28 returned three distinct sha256 values and six measurements each. It did not return render_callback_required. No single contact-sheet artifact is published."
+    },
+    {
+      "id": "mcp-protocol",
+      "result": "pass",
+      "evidence": "Stdio MCP client listed observe_by_selector, compare_artifacts, reference_pack, discover_summary, segment_fit, optical_measure, and optical_study. compare_artifacts with an rgba array returned isError before a useful comparison."
+    },
+    {
+      "id": "github-actions",
+      "result": "fail",
+      "evidence": "No workflow was added. The self-hosted runner label was not confirmed, so the installer smoke stays local."
+    }
+  ]
+}

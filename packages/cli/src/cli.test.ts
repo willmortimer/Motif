@@ -1,4 +1,11 @@
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +23,7 @@ import { runDoctor } from "./commands/doctor.ts";
 import { runExport } from "./commands/export.ts";
 import { runGraph } from "./commands/graph.ts";
 import { runInit } from "./commands/init.ts";
+import { CAPSULE_SKILL_FILENAMES } from "./templates/capsule-skills.ts";
 import { runInspect } from "./commands/inspect.ts";
 import { runList } from "./commands/list.ts";
 import { runMatrix } from "./commands/matrix.ts";
@@ -466,6 +474,9 @@ describe("runInit", () => {
       "motif.config.ts",
       "package.json",
     ]);
+    expect(result.files.some((file) => file.path.startsWith("skills/"))).toBe(
+      false,
+    );
 
     const config = await readFile(path.join(root, "motif.config.ts"), "utf8");
     expect(config).toContain('from "@motif/core"');
@@ -509,6 +520,79 @@ describe("runInit", () => {
     expect(
       await readFile(path.join(root, "motif/motif.config.ts"), "utf8"),
     ).toContain("defineConfig");
+    const pkg = JSON.parse(
+      await readFile(path.join(root, "motif/package.json"), "utf8"),
+    ) as { dependencies?: unknown; motif?: { runtime?: string } };
+    expect(pkg.dependencies).toBeUndefined();
+    expect(pkg.motif?.runtime).toBe("0.4.1");
+  });
+
+  it("capsule init copies agent skills and preserves edits on re-init", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "motif-capsule-skills-"));
+    tempDirs.push(root);
+    const capsuleRoot = path.join(root, "motif");
+
+    const first = await runInit(
+      { json: true, root, capsule: true },
+      { emit: false },
+    );
+
+    const createdSkills = first.files.filter(
+      (file) => file.path.startsWith("skills/") && file.action === "created",
+    );
+    expect(createdSkills.map((file) => file.path).sort()).toEqual(
+      [...CAPSULE_SKILL_FILENAMES].map((name) => `skills/${name}`).sort(),
+    );
+
+    const discoverPath = path.join(capsuleRoot, "skills/motif-discover.md");
+    const edited = "# Custom discover skill\nPreserved by capsule re-init.\n";
+    await writeFile(discoverPath, edited, "utf8");
+
+    for (const entry of await readdir(capsuleRoot, { withFileTypes: true })) {
+      const entryPath = path.join(capsuleRoot, entry.name);
+      if (entry.name === "skills") {
+        for (const skill of await readdir(entryPath)) {
+          if (skill !== "motif-discover.md") {
+            await rm(path.join(entryPath, skill));
+          }
+        }
+        continue;
+      }
+      await rm(entryPath, { recursive: true, force: true });
+    }
+
+    const second = await runInit(
+      { json: true, root, capsule: true },
+      { emit: false },
+    );
+
+    expect(await readFile(discoverPath, "utf8")).toBe(edited);
+    expect(
+      second.files.find((file) => file.path === "skills/motif-discover.md")
+        ?.action,
+    ).toBe("skipped");
+    expect(
+      second.files.filter(
+        (file) => file.path.startsWith("skills/") && file.action === "created",
+      ),
+    ).toHaveLength(CAPSULE_SKILL_FILENAMES.length - 1);
+  });
+
+  it("leaves an existing host AGENTS.md unchanged", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "motif-init-agents-"));
+    tempDirs.push(root);
+    const original = "# Host agents\nDo not replace this file.\n";
+    await writeFile(path.join(root, "AGENTS.md"), original, "utf8");
+
+    const result = await runInit(
+      { json: true, root, capsule: false },
+      { emit: false },
+    );
+
+    expect(result.files.find((file) => file.path === "AGENTS.md")?.action).toBe(
+      "skipped",
+    );
+    expect(await readFile(path.join(root, "AGENTS.md"), "utf8")).toBe(original);
   });
 });
 
@@ -1175,7 +1259,13 @@ describe("runDoctor", () => {
     expect(code).toBe(ExitCode.Ok);
     const parsed = expectPureJsonStdout(stdout) as Record<string, unknown>;
     const keys = Object.keys(parsed)
-      .filter((key) => key !== "typography")
+      .filter(
+        (key) =>
+          key !== "typography" &&
+          key !== "motifRuntimeVersion" &&
+          key !== "pythonPath" &&
+          key !== "motifSvgPath",
+      )
       .sort();
     expect(keys).toEqual(
       [
@@ -1189,8 +1279,10 @@ describe("runDoctor", () => {
         "nodeVersion",
         "ok",
         "projectRoot",
+        "warnings",
       ].sort(),
     );
+    expect(Array.isArray(parsed.warnings)).toBe(true);
     if (parsed.typography !== undefined) {
       expect(parsed.typography).toEqual(
         expect.objectContaining({

@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  compareArtifacts,
   createMotifMcpServer,
   listDesignsViaProject,
+  listMotifMcpToolNames,
   observeDesign,
   reconstructViaService,
 } from "./index.ts";
@@ -17,6 +19,16 @@ const PNG_BYTES = Uint8Array.from([
 ]);
 const ARTIFACT_SHA = "a".repeat(64);
 const REVISION = "b".repeat(64);
+
+const ADOPTION_TOOL_NAMES = [
+  "observe_by_selector",
+  "compare_artifacts",
+  "reference_pack",
+  "discover_summary",
+  "segment_fit",
+  "optical_measure",
+  "optical_study",
+] as const;
 
 describe("@motif/mcp", () => {
   afterEach(() => {
@@ -35,6 +47,45 @@ describe("@motif/mcp", () => {
       dependencies?: Record<string, string>;
     };
     expect(pkg.dependencies?.["@modelcontextprotocol/sdk"]).toBe("^1.12.1");
+  });
+
+  it("lists adoption tools including observe, compare, references, discover, and studies", () => {
+    const names = listMotifMcpToolNames();
+    for (const name of ADOPTION_TOOL_NAMES) {
+      expect(names).toContain(name);
+    }
+    expect(names).toContain("observe");
+    expect(names).not.toContain("construct_geometry");
+  });
+
+  it("rejects compare_artifacts pixel/rgba input before any HTTP request", async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error("compare must not fetch when pixels/rgba are present");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const withPixels = await compareArtifacts({
+      leftArtifactId: ARTIFACT_SHA,
+      rightArtifactId: "c".repeat(64),
+      pixels: [[[0, 0, 0, 255]]],
+    });
+    expect(withPixels.isError).toBe(true);
+    expect(withPixels.structuredContent).toMatchObject({
+      ok: false,
+      code: "http_error",
+    });
+    expect(String(withPixels.structuredContent?.error ?? "")).toMatch(
+      /pixel|rgba|raster/i,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const withRgba = await compareArtifacts({
+      leftArtifactId: ARTIFACT_SHA,
+      rightArtifactId: "c".repeat(64),
+      rgba: [[[255, 0, 0, 255]]],
+    });
+    expect(withRgba.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("list_designs and observe do not import the CLI command layer", async () => {

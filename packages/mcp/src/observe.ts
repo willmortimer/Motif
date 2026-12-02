@@ -1,7 +1,10 @@
+import path from "node:path";
+
 import {
   bytesToBase64,
   fetchServiceBytes,
   fetchServiceJson,
+  postServiceJson,
   toolPayload,
   toolPayloadWithImage,
 } from "./service.ts";
@@ -28,6 +31,90 @@ export interface ObservationResult {
   revision: string;
   artifactId: string | null;
   diagnostics?: string[];
+}
+
+export interface ObserveViaSelectorArgs {
+  selector: string;
+  kind: ObservationKind;
+  width: number;
+  /** Project root for the service allowlist check. Defaults to cwd. */
+  root?: string;
+}
+
+/**
+ * Request observation generation for a selector + kind via the service.
+ * When a render callback is unavailable the service returns
+ * ``observation_render_required`` (or an 8x8 stub when MOTIF_OBSERVE_STUB=1).
+ * Does not POST design.render from the MCP client.
+ */
+export async function observeViaSelector(args: ObserveViaSelectorArgs) {
+  const selector = args.selector.trim();
+  if (selector.length === 0) {
+    return toolPayload(
+      {
+        ok: false,
+        code: "http_error",
+        error: "selector is required",
+      },
+      true,
+    );
+  }
+  if (!Number.isFinite(args.width) || args.width <= 0) {
+    return toolPayload(
+      {
+        ok: false,
+        code: "http_error",
+        error: "width must be a positive number",
+      },
+      true,
+    );
+  }
+
+  const projectRoot = path.resolve(args.root ?? process.cwd());
+  const result = await postServiceJson("/api/v1/observations/generate", {
+    schemaVersion: 1,
+    projectRoot,
+    selector,
+    kind: args.kind,
+    width: Math.trunc(args.width),
+  });
+
+  if (!result.ok) {
+    return toolPayload(
+      {
+        ok: false,
+        code: result.code,
+        error: result.error,
+        selector,
+        kind: args.kind,
+        width: args.width,
+      },
+      true,
+    );
+  }
+
+  const data =
+    result.data !== null &&
+    typeof result.data === "object" &&
+    !Array.isArray(result.data)
+      ? (result.data as Record<string, unknown>)
+      : { result: result.data };
+
+  const code =
+    typeof data.code === "string" ? data.code : undefined;
+  const isError = data.ok === false;
+  return toolPayload(
+    {
+      selector,
+      kind: args.kind,
+      width: args.width,
+      ...data,
+      ...(code === "observation_render_required"
+        ? { code: "observation_render_required" }
+        : {}),
+    },
+    isError,
+  );
 }
 
 /**
