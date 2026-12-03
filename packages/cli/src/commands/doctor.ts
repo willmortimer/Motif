@@ -1,13 +1,16 @@
 import { spawn } from "node:child_process";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+} from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { loadProject, listBoards, listDesigns } from "@motif/project";
-import {
-  listRegisteredAdapters,
-  motifSvgVersion,
-  type MotifSvgVersion,
-} from "@motif/renderer";
+import type { MotifSvgVersion } from "@motif/renderer";
 
 import { discoverChromeExecutable } from "../browser/discover-chrome.ts";
 import type { DoctorFlags } from "../parse-argv.ts";
@@ -16,6 +19,8 @@ import {
   findRepoRoot,
   motifSvgPathForRuntime,
   pythonPathForRuntime,
+  readProjectRuntimePin,
+  resolveManifestPath,
   resolveMotifRuntime,
   resolvePython,
   resolveRuntimePin,
@@ -24,6 +29,7 @@ import {
 } from "../python-bin.ts";
 import { resolveMotifPackageVersions } from "../resolve-motif-versions.ts";
 import { writeDiagnostic, writeJson, writeLine } from "../protocol.ts";
+import { linkCapsuleRuntimeModules } from "./init.ts";
 
 export interface DoctorChromeInfo {
   found: boolean;
@@ -100,6 +106,8 @@ export async function runDoctor(
       }
     : { found: false };
 
+  const { listRegisteredAdapters, motifSvgVersion } =
+    await loadRendererDoctorProbe();
   const nativeSvg = motifSvgVersion();
   const runtime = resolveMotifRuntime(projectRoot, {
     cliModuleDir: path.dirname(fileURLToPath(import.meta.url)),
@@ -132,6 +140,11 @@ export async function runDoctor(
         `Runtime override: MOTIF_RUNTIME=${runtime.root} (project pin ${runtimePin})`,
       );
     }
+
+    if (flags.repairLinks === true && isCapsuleProject(projectRoot)) {
+      await linkCapsuleRuntimeModules(projectRoot, { repair: true });
+    }
+    warnings.push(...inspectCapsuleRuntimeLinks(projectRoot, runtime));
   }
 
   if (!configFound) {
@@ -235,6 +248,118 @@ export async function runDoctor(
   }
 
   return result;
+}
+
+async function loadRendererDoctorProbe(): Promise<{
+  listRegisteredAdapters: () => readonly string[];
+  motifSvgVersion: () => MotifSvgVersion;
+}> {
+  // Resolve the package entry, then load siblings. `package.json` is not an
+  // exported subpath, so a packed install rejects require.resolve of it.
+  const entryPath = fileURLToPath(import.meta.resolve("@motif/renderer"));
+  const srcDir = path.dirname(entryPath);
+  const toModuleUrl = (name: string) =>
+    pathToFileURL(path.join(srcDir, name)).href;
+  const [adapters, motifSvg] = await Promise.all([
+    import(toModuleUrl("adapters.ts")),
+    import(toModuleUrl("motif-svg.ts")),
+  ]);
+  return {
+    listRegisteredAdapters: adapters.listRegisteredAdapters as () => readonly string[],
+    motifSvgVersion: motifSvg.motifSvgVersion as () => MotifSvgVersion,
+  };
+}
+
+function isCapsuleProject(projectRoot: string): boolean {
+  return readProjectRuntimePin(projectRoot) !== undefined;
+}
+
+/**
+ * Compare capsule `node_modules/@motif/*` symlink targets to the selected
+ * runtime `node/packages/*`. Stale or missing links become warnings that name
+ * the package. Integrated projects without a capsule pin are skipped.
+ */
+function inspectCapsuleRuntimeLinks(
+  projectRoot: string,
+  runtime: ResolvedRuntime,
+): string[] {
+  if (!isCapsuleProject(projectRoot)) {
+    return [];
+  }
+  if (runtime.manifest === undefined) {
+    return [
+      "Capsule @motif links: selected runtime has no complete manifest; cannot verify node_modules/@motif/*.",
+    ];
+  }
+
+  const nodeRoot = resolveManifestPath(runtime.root, runtime.manifest.nodeRoot);
+  const packagesDir = path.join(nodeRoot, "packages");
+  if (!existsSync(packagesDir)) {
+    return [
+      `Capsule @motif links: runtime packages missing under ${packagesDir}.`,
+    ];
+  }
+
+  const warnings: string[] = [];
+  const scopeDir = path.join(projectRoot, "node_modules", "@motif");
+
+  for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    const packageJsonPath = path.join(packagesDir, entry.name, "package.json");
+    if (!existsSync(packageJsonPath)) {
+      continue;
+    }
+    let packageName: string;
+    try {
+      const raw = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
+        name?: unknown;
+      };
+      if (typeof raw.name !== "string" || !raw.name.startsWith("@motif/")) {
+        continue;
+      }
+      packageName = raw.name.slice("@motif/".length);
+    } catch {
+      continue;
+    }
+
+    const expectedTarget = path.resolve(packagesDir, entry.name);
+    const linkPath = path.join(scopeDir, packageName);
+
+    let stat;
+    try {
+      stat = lstatSync(linkPath);
+    } catch {
+      warnings.push(
+        `Capsule @motif link missing: @motif/${packageName} (expected → ${expectedTarget})`,
+      );
+      continue;
+    }
+    if (!stat.isSymbolicLink()) {
+      warnings.push(
+        `Capsule @motif link stale: @motif/${packageName} (not a symlink to the selected runtime)`,
+      );
+      continue;
+    }
+
+    let actualTarget: string;
+    try {
+      const raw = readlinkSync(linkPath);
+      actualTarget = path.resolve(path.dirname(linkPath), raw);
+    } catch {
+      warnings.push(`Capsule @motif link unreadable: @motif/${packageName}`);
+      continue;
+    }
+
+    if (actualTarget !== expectedTarget) {
+      warnings.push(
+        `Capsule @motif link stale: @motif/${packageName} → ${actualTarget} (expected ${expectedTarget})`,
+      );
+    }
+  }
+
+  return warnings;
 }
 
 async function probeTypography(

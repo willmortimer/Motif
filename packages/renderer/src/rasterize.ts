@@ -21,6 +21,16 @@ export type RasterRenderer = "motif-svg" | "resvg-js" | "sharp";
 export interface RasterizeSvgOptions {
   pixelRatio?: number;
   /**
+   * Exact PNG width for native motif-svg. When both `width` and `height` are
+   * set, motif-svg rasters at that pixel size (no post-resize). Otherwise size
+   * comes from the SVG document times `pixelRatio`.
+   */
+  width?: number;
+  /**
+   * Exact PNG height for native motif-svg (see `width`).
+   */
+  height?: number;
+  /**
    * Load the host font database. Default false: a full scan costs seconds
    * per `Resvg` instance and makes icon receipts depend on the machine.
    * Pass true, or `fontFiles`, when the SVG actually uses text.
@@ -159,6 +169,8 @@ function rasterizeWithResvgJs(
 /**
  * Rasterize normalized SVG to PNG.
  * Default backend is native motif-svg; pass `renderer: "resvg-js"` for the Node binding.
+ * When `width` and `height` are both provided, motif-svg rasters at that exact
+ * pixel size (actual-size / profile path). Otherwise size is SVG × pixelRatio.
  */
 export function rasterizeSvgToPng(
   svg: string,
@@ -169,6 +181,21 @@ export function rasterizeSvgToPng(
 
   if (renderer === "resvg-js") {
     return rasterizeWithResvgJs(svg, options, pixelRatio);
+  }
+
+  const explicitWidth = options.width;
+  const explicitHeight = options.height;
+  if (
+    typeof explicitWidth === "number" &&
+    typeof explicitHeight === "number" &&
+    explicitWidth > 0 &&
+    explicitHeight > 0
+  ) {
+    return rasterizeWithMotifSvg(
+      svg,
+      Math.max(1, Math.round(explicitWidth)),
+      Math.max(1, Math.round(explicitHeight)),
+    );
   }
 
   const { width, height } = resolveRasterSize(svg, pixelRatio);

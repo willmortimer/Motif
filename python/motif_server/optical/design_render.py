@@ -35,6 +35,8 @@ class DesignRenderResult:
     renderer_metadata: tuple[str, ...]
     diagnostics: tuple[str, ...]
     construction: dict[str, Any] | None
+    png_width: int | None = None
+    png_height: int | None = None
 
 
 def selector_for_design(design_id: str) -> str:
@@ -55,6 +57,7 @@ def design_render(
     value: Any,
     size: int | None = None,
     project_id: str | None = None,
+    raster_fit: str | None = None,
 ) -> DesignRenderResult:
     """Render once through the Node worker; return PNG + identity metadata."""
     root = resolve_project_root(project_root)
@@ -77,6 +80,7 @@ def design_render(
         value=value,
         canvas=canvas,
         project_id=project_id or root.name or "project",
+        raster_fit=raster_fit,
     )
     envelope = _spawn_node_worker(request)
     png = _png_from_envelope(envelope)
@@ -88,6 +92,7 @@ def design_render(
         diagnostics_list
     )
     construction = _construction_from_outputs(envelope.get("outputs"))
+    png_width, png_height = _png_size_from_diagnostics(diagnostics_list)
     return DesignRenderResult(
         png_bytes=png,
         revision_hash=revision_hash,
@@ -95,6 +100,8 @@ def design_render(
         renderer_metadata=renderer_metadata,
         diagnostics=tuple(diagnostics_list),
         construction=construction,
+        png_width=png_width,
+        png_height=png_height,
     )
 
 
@@ -171,6 +178,7 @@ def _operation_request(
     value: Any,
     canvas: int,
     project_id: str,
+    raster_fit: str | None = None,
 ) -> dict[str, Any]:
     # Size-like sweeps change the render profile only and keep variant.args.
     # Other parameters send argOverrides={parameter: value} so the Node worker
@@ -183,6 +191,8 @@ def _operation_request(
     }
     if not _is_size_parameter(parameter):
         parameters["argOverrides"] = {parameter: value}
+    if raster_fit == "aspect":
+        parameters["rasterFit"] = "aspect"
     return {
         "schemaVersion": 1,
         "projectId": project_id,
@@ -330,6 +340,25 @@ def _identities_from_diagnostics(
         "design.render envelope did not include revisionHash or renderIdentity",
         "render_failed",
     )
+
+
+def _png_size_from_diagnostics(diagnostics: list[str]) -> tuple[int | None, int | None]:
+    """Parse ``artifact png <w> <h> …`` from Node diagnostics when present."""
+    for item in diagnostics:
+        if not item.startswith("artifact png "):
+            continue
+        parts = item.split()
+        # artifact png <width> <height> <path>
+        if len(parts) < 4:
+            continue
+        try:
+            width = int(parts[2])
+            height = int(parts[3])
+        except ValueError:
+            continue
+        if width > 0 and height > 0:
+            return width, height
+    return None, None
 
 
 def _construction_from_outputs(outputs: object) -> dict[str, Any] | None:

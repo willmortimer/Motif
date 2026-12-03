@@ -82,30 +82,74 @@ Use Motif to author, render, compare, inspect, validate, and export visual artif
 
 The primary source files are ordinary project files. Generated outputs live under \`.motif/\` unless an export recipe explicitly writes to an application asset directory.
 
+## Launcher and runtime
+
+- Global launcher: \`~/.local/bin/motif\` reads \`package.json\` → \`motif.runtime\` (pinned **0.4.2**) and execs \`~/.local/share/motif/versions/<pin>/.../motif.mjs\`.
+- A missing pinned version directory is an error; the launcher does **not** fall back to a git checkout.
+- \`MOTIF_RUNTIME\` is the only override; \`motif doctor --json\` reports \`runtimeOverride\` only when you set it.
+- \`motif doctor --repair-links\` rewrites stale capsule \`node_modules/@motif/*\` symlinks; doctor does not repair links unless you pass that flag.
+- \`motif dev\` prints the bound gallery URL. It reuses \`127.0.0.1:4781\` only when project root and runtime version match an already-running service. Interrupt closes the gallery and stops only the service that same \`motif dev\` started.
+
+## MCP and loopback service
+
+Service-backed MCP tools need the Motif loopback API on \`127.0.0.1:4781\` (\`motif serve\`, or \`motif dev\` when it starts the service). Image-producing observe tools return image content when an artifact is produced.
+
+Codex / Claude Code (capsule root, not the host repo root when this project is a capsule):
+
+\`\`\`bash
+~/.local/bin/motif mcp --root <capsule>
+\`\`\`
+
+\`compare_artifacts\` compares **stored artifact ids** (not inline RGBA). \`evaluate\` does not accept raster arrays — use \`compare_artifacts\` for visual comparison.
+
+Observation kinds that work today: \`artwork\`, \`actual-size\`, \`contours\`, \`construction\` (text legend). \`boundary-difference\` and \`evaluation-board\` return \`observation_unavailable\`.
+
+## Discovery (host projects)
+
+In \`motif.config.ts\`, optional \`discovery.hostRoot\` is **relative** to the capsule (e.g. \`".."\`). When \`hostRoot\` is set, \`discovery.include\` is **required**. \`motif discover --json\` reports \`projectRoot\` as the capsule and \`hostRoot\` as the absolute host path; scanned paths are relative to the host. Do not scan the whole host without an explicit \`include\` glob.
+
 ## Common commands
 
 \`\`\`bash
+motif doctor --json
 motif list --json
-motif inspect <design> --schema --json
-motif variants <design> --json
-motif render <design>/<variant> --format svg,png,webp,jpeg,avif --json
-motif capture <design>/<variant> --json
+motif discover --json
+motif discover assets --json
+motif discover tokens --json
+motif palette extract <png-path> --json
+motif inspect <selector> --schema --json
+motif render <selector> --format svg,png,webp,jpeg,avif --json
+motif dev
+motif capture <selector> --json
 motif matrix <design> --json
-motif board <board> --json
+motif board <board-id> --json
 motif board brand-theme --design <design> --json
 motif board identity-comparison --designs <a>,<b> --json
-motif diff <left> <right> --json
-motif validate <design>/<variant> --json
-motif export mark --selector <design>/<variant> --json
-motif export favicon --selector <design>/<variant> --json
-motif capture --url <storybook-iframe-url> --json
 motif board safe-area --design <design> --json
 motif board app-mockup --design <design> --json
+motif diff <left> <right> --mode bounds|pixel|alpha --json
+motif validate <selector> --json
+motif export <recipe> --selector <design>/<variant> --json
+motif capture --url <storybook-iframe-url> --json
 motif graph --json
 motif baseline update|status --json
-motif diff <selector> --against-baseline --json
+motif diff <selector> --against-baseline --mode bounds|pixel|alpha --json
 motif ci --json
-motif mcp
+motif serve
+motif job list --json
+motif project migrate --json
+motif clean [--output] [--screenshots]
+motif mcp [--root <dir>]
+\`\`\`
+
+Recipes for \`motif export\`: \`mark\`, \`app-icon\`, \`favicon\`, \`ios-app-icon\`, \`android-icon\`, \`macos-icon\`, \`social-card\`.
+
+## Selectors
+
+\`\`\`text
+<design>/<variant>     # e.g. example/default
+tag:<name>             # e.g. tag:featured
+status:<name>          # e.g. status:candidate
 \`\`\`
 
 ## Workflow
@@ -213,6 +257,12 @@ For marks and icons, always inspect:
 - Large preview
 - Visual bounds
 - Vector-safety status
+
+Use MCP/service \`actual-size\` observations for small previews: native raster at requested width, design aspect ratio preserved, decoded \`width\` and \`height\` in the result — not a generic Sharp resize pass.
+
+## Reference packs
+
+Reference packs are YAML loaded by the loopback service (\`reference_pack\` MCP tool). A missing file returns \`not_found\`.
 
 ## SVG rules
 

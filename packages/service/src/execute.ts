@@ -8,6 +8,7 @@ import {
   encodePngToFormat,
   optimizeSvg,
   rasterizeSvgToPng,
+  readSvgSize,
   renderDesign,
   resizePng,
   type RenderDesignResult,
@@ -124,6 +125,8 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
       readPositiveNumber(request.parameters, "pixelRatio") ??
       match.design.definition.canvas.pixelRatio ??
       1;
+    const rasterFit =
+      request.parameters.rasterFit === "aspect" ? "aspect" : "exact";
     const rendered = renderDesign({
       design: match.design.definition,
       ...(variantArgs !== undefined ? { variantArgs } : {}),
@@ -144,6 +147,7 @@ export async function executeOperation(input: unknown): Promise<WorkerResult> {
       pixelRatio,
       width: request.profile.width,
       height: request.profile.height,
+      rasterFit,
     });
     const identityProfile: RenderIdentityProfile = {
       id: request.profile.id,
@@ -199,6 +203,7 @@ async function stageFormats(input: {
   pixelRatio: number;
   width: number;
   height: number;
+  rasterFit: "exact" | "aspect";
 }): Promise<{
   staged: StagedOutput[];
   diagnostics: string[];
@@ -373,7 +378,12 @@ function readFormats(
 
 async function rasterToProfilePng(
   svg: string,
-  input: { pixelRatio: number; width: number; height: number },
+  input: {
+    pixelRatio: number;
+    width: number;
+    height: number;
+    rasterFit: "exact" | "aspect";
+  },
 ): Promise<{
   data: Uint8Array;
   width: number;
@@ -381,11 +391,33 @@ async function rasterToProfilePng(
   renderer: string;
   rendererVersion: string;
 }> {
-  const raster = rasterizeSvgToPng(svg, { pixelRatio: input.pixelRatio });
-  const sized = await ensurePngMatchesProfile(
-    { data: raster.data, width: raster.width, height: raster.height },
+  // Native motif-svg at the profile size. Aspect fit is opt-in (actual-size);
+  // optical studies keep the requested width and height.
+  const target = profileRasterSize(
+    svg,
     input.width,
     input.height,
+    input.rasterFit,
+  );
+  const raster = rasterizeSvgToPng(svg, {
+    width: target.width,
+    height: target.height,
+  });
+  if (raster.width === target.width && raster.height === target.height) {
+    return {
+      data: raster.data,
+      width: raster.width,
+      height: raster.height,
+      renderer: raster.renderer,
+      rendererVersion: raster.rendererVersion,
+    };
+  }
+  // Native size missed the request — fall back to sharp only for other formats'
+  // intermediate PNG. Actual-size observations reject mismatched decode in Python.
+  const sized = await ensurePngMatchesProfile(
+    { data: raster.data, width: raster.width, height: raster.height },
+    target.width,
+    target.height,
   );
   return {
     data: sized.data,
@@ -394,6 +426,36 @@ async function rasterToProfilePng(
     renderer: raster.renderer,
     rendererVersion: raster.rendererVersion,
   };
+}
+
+/**
+ * Exact fit uses the profile width and height. Aspect fit keeps the profile
+ * width and derives height from the SVG so motif-svg does not stretch.
+ */
+function profileRasterSize(
+  svg: string,
+  profileWidth: number,
+  profileHeight: number,
+  fit: "exact" | "aspect",
+): { width: number; height: number } {
+  const width = Math.max(1, Math.round(profileWidth));
+  const profileHeightPx = Math.max(1, Math.round(profileHeight));
+  if (fit !== "aspect") {
+    return { width, height: profileHeightPx };
+  }
+  try {
+    const svgSize = readSvgSize(svg);
+    if (svgSize.width > 0 && svgSize.height > 0) {
+      const height = Math.max(
+        1,
+        Math.round((width * svgSize.height) / svgSize.width),
+      );
+      return { width, height };
+    }
+  } catch {
+    // keep profile height
+  }
+  return { width, height: profileHeightPx };
 }
 
 async function ensurePngMatchesProfile(

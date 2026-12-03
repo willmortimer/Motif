@@ -112,7 +112,10 @@ export interface ExportFlags extends GlobalFlags {
   variant: string | undefined;
 }
 
-export type DoctorFlags = GlobalFlags;
+export interface DoctorFlags extends GlobalFlags {
+  /** Rewrite capsule `node_modules/@motif/*` symlinks to the selected runtime. */
+  repairLinks: boolean;
+}
 
 export interface CleanFlags extends GlobalFlags {
   output: boolean;
@@ -197,6 +200,7 @@ Commands:
   diff <left> <right>  Compare two selectors (--mode bounds|pixel|alpha)
   diff <left> --against-baseline  Compare selector to .motif/baseline
   doctor               Report environment, project, Chrome, and adapter health
+                       [--repair-links] rewrite capsule @motif symlinks to the selected runtime
   clean                Remove .motif/cache and .motif/tmp [--output] [--screenshots]
   graph                Emit machine-readable board dependency graph
   baseline update|status  Update or inspect .motif/baseline snapshots
@@ -345,6 +349,7 @@ export function parseArgv(argv: string[]): ParsedCli {
   let mode: DiffMode = "pixel";
   let url: string | undefined;
   let againstBaseline = false;
+  let repairLinks = false;
   const matrixArgs: string[] = [];
   const positionals: string[] = [];
 
@@ -363,6 +368,15 @@ export function parseArgv(argv: string[]): ParsedCli {
         break;
       case "--schema":
         schema = true;
+        break;
+      case "--repair-links":
+        if (command !== "doctor") {
+          throw new CliError(
+            "--repair-links is only valid with doctor",
+            ExitCode.Usage,
+          );
+        }
+        repairLinks = true;
         break;
       case "--dry-run":
         if (command !== "discover") {
@@ -994,7 +1008,10 @@ export function parseArgv(argv: string[]): ParsedCli {
       }
       return {
         command: "doctor",
-        flags: globals,
+        flags: {
+          ...globals,
+          repairLinks,
+        },
       };
     }
     case "clean": {

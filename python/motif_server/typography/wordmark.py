@@ -10,9 +10,9 @@ from xml.sax.saxutils import quoteattr
 
 from motif_server.persistence.artifacts import PublishedObject, publish_object
 from motif_server.typography.errors import TypographyError
-from motif_server.typography.outline import outline_text
+from motif_server.typography.outline import outline_shaped, outline_text
 from motif_server.typography.registry import RegisteredFont
-from motif_server.typography.shape import shape_text
+from motif_server.typography.shape import ShapeResult, shape_text
 
 WordmarkMode = Literal["outline", "semantic"]
 
@@ -44,10 +44,17 @@ def export_wordmark(
 ) -> WordmarkExport:
     """Export ``text`` as outlined paths or semantic ``<text>``.
 
-    Outlined mode contains ``<path>`` elements and no live ``<text>``.
-    Semantic mode keeps the characters and records ``font-family``.
-    License id/text are always present on the result. When ``project_root`` is
-    set, SVG bytes are published via ``publish_object``.
+    Outlined mode contains ``<path>`` elements and no live ``<text>``. Glyph
+    placement comes from the HarfBuzz shaped sequence; if shaping is
+    unavailable, raises ``TypographyError(code="shaping_unavailable")`` and
+    does not publish an advance-placed SVG.
+
+    Semantic mode keeps the characters and records ``font-family``. Its
+    ``shaping_code`` mirrors ``shape_text`` honestly (including
+    ``shaping_unavailable`` when uharfbuzz is missing).
+
+    License id/text and font sha256 are always present on the result. When
+    ``project_root`` is set, SVG bytes are published via ``publish_object``.
     """
     if mode not in ("outline", "semantic"):
         raise TypographyError("mode must be 'outline' or 'semantic'", "invalid_request")
@@ -55,12 +62,18 @@ def export_wordmark(
         raise TypographyError("wordmark text is required", "invalid_request")
 
     shape = shape_text(font, text)
+    # Honest shaping status — never claim fontTools advances as shaped kerning.
     shaping_code = shape.code
 
     if mode == "semantic":
         svg = _semantic_svg(font, text, font_size=font_size, fill=fill)
     else:
-        svg = _outlined_svg(font, text, font_size=font_size, fill=fill)
+        if not shape.ok or shape.code == "shaping_unavailable":
+            raise TypographyError(
+                "HarfBuzz shaping is required for outline wordmark export",
+                "shaping_unavailable",
+            )
+        svg = _outlined_svg(font, text, shape, font_size=font_size, fill=fill)
 
     published: PublishedObject | None = None
     artifact_sha256: str | None = None
@@ -113,14 +126,16 @@ def _semantic_svg(
 def _outlined_svg(
     font: RegisteredFont,
     text: str,
+    shape: ShapeResult,
     *,
     font_size: float,
     fill: str,
 ) -> str:
-    glyphs = outline_text(font, text)
+    glyphs = outline_shaped(font, shape.glyphs)
     scale = font_size / float(font.units_per_em)
     # Place baseline so ascenders fit in the viewBox.
     baseline = float(font.ascender) * scale
+    # Width from shaped x-advances (final pen), not a fresh cmap walk.
     total_advance = sum(g.advance for g in glyphs) * scale
     height = (font.ascender - font.descender) * scale
     fill_q = html.escape(fill, quote=True)
@@ -134,9 +149,11 @@ def _outlined_svg(
     for glyph in glyphs:
         if not glyph.path_data:
             continue
-        # Translate into place, scale font units → user units, flip already applied.
+        # Translate into place from shaped pen + offset; scale font → user units.
+        # Path data is already Y-flipped; positive font y_offset moves up (SVG −y).
         x = glyph.x_offset * scale
-        transform = f"translate({_fmt(x)} {_fmt(baseline)}) scale({_fmt(scale)})"
+        y = baseline - glyph.y_offset * scale
+        transform = f"translate({_fmt(x)} {_fmt(y)}) scale({_fmt(scale)})"
         parts.append(
             f'  <path transform="{transform}" d="{glyph.path_data}" fill="{fill_q}"/>'
         )

@@ -280,3 +280,166 @@ def test_contours_publishes_non_artwork_bytes(
     assert body["kind"] == "contours"
     assert "bytes" in published
     assert published["bytes"] != artwork
+
+
+def test_contours_png_light_background_dark_stroke() -> None:
+    """Contour drawing uses a light canvas and dark polylines (visible boundary)."""
+    from motif_server.api.observations import _contours_png
+
+    artwork = _mark_on_white_png(48)
+    contour_png = _contours_png(artwork)
+    assert contour_png != artwork
+
+    array = np.frombuffer(contour_png, dtype=np.uint8)
+    decoded = cv2.imdecode(array, cv2.IMREAD_UNCHANGED)
+    assert decoded is not None
+    assert decoded.ndim == 3 and decoded.shape[2] == 4
+    # BGRA: sample a corner (background) and a darker ink pixel (stroke).
+    bg = decoded[0, 0, 0:3].astype(np.int16)
+    assert int(np.min(bg)) >= 200
+    # Antialiased strokes blend the dark ink into the light canvas.
+    dark = decoded[:, :, 0:3].min(axis=2)
+    darkest = int(dark.min())
+    assert darkest <= 80
+    assert int(np.min(bg)) - darkest >= 100
+
+
+def test_contours_observation_measures_artwork_source(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.delenv("MOTIF_OBSERVE_STUB", raising=False)
+    artwork = _mark_on_white_png(48)
+    published: list[tuple[bytes, str]] = []
+
+    def _fake_render(*_args, **_kwargs):
+        return _render_result(artwork)
+
+    def _capture_publish(project_root, data: bytes):
+        from motif_server.persistence.artifacts import publish_object as real
+
+        result = real(project_root, data)
+        published.append((data, result.sha256))
+        return result
+
+    monkeypatch.setattr(
+        "motif_server.api.observations.design_render",
+        _fake_render,
+    )
+    monkeypatch.setattr(
+        "motif_server.api.observations.publish_object",
+        _capture_publish,
+    )
+    app = create_app(project_root=tmp_path, workers=0)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/observations/generate",
+            json={
+                "schemaVersion": 1,
+                "projectRoot": str(tmp_path),
+                "selector": "mark/primary",
+                "kind": "contours",
+                "width": 48,
+            },
+        )
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["ok"] is True
+    assert body["kind"] == "contours"
+    assert len(published) >= 2
+    artwork_sha = published[0][1]
+    contour_sha = published[1][1]
+    assert published[0][0] == artwork
+    assert published[1][0] != artwork
+    assert body["artifactSha256"] == contour_sha
+    assert body["sourceArtifactSha256"] == artwork_sha
+    assert body["artifactSha256"] != body["sourceArtifactSha256"]
+    assert isinstance(body["measurements"], list)
+    assert len(body["measurements"]) >= 1
+
+
+def test_construction_legend_measures_artwork_source(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.delenv("MOTIF_OBSERVE_STUB", raising=False)
+    artwork = _solid_png(32)
+    graph = {
+        "schemaVersion": 1,
+        "nodes": [{"id": "root", "kind": "group", "parameters": {}, "children": []}],
+        "relationships": [],
+    }
+    published: list[tuple[bytes, str]] = []
+
+    def _fake_render(*_args, **_kwargs):
+        return _render_result(artwork, construction=graph)
+
+    def _capture_publish(project_root, data: bytes):
+        from motif_server.persistence.artifacts import publish_object as real
+
+        result = real(project_root, data)
+        published.append((data, result.sha256))
+        return result
+
+    monkeypatch.setattr(
+        "motif_server.api.observations.design_render",
+        _fake_render,
+    )
+    monkeypatch.setattr(
+        "motif_server.api.observations.publish_object",
+        _capture_publish,
+    )
+    app = create_app(project_root=tmp_path, workers=0)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/observations/generate",
+            json={
+                "schemaVersion": 1,
+                "projectRoot": str(tmp_path),
+                "selector": "mark/primary",
+                "kind": "construction",
+                "width": 64,
+            },
+        )
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["ok"] is True
+    assert body["kind"] == "construction"
+    assert len(published) >= 2
+    artwork_sha = published[0][1]
+    legend_sha = published[1][1]
+    assert body["artifactSha256"] == legend_sha
+    assert body["sourceArtifactSha256"] == artwork_sha
+    assert body["artifactSha256"] != body["sourceArtifactSha256"]
+
+
+def test_actual_size_reports_height_on_match(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.delenv("MOTIF_OBSERVE_STUB", raising=False)
+    png = _solid_png(64, 40)
+
+    def _fake_render(*_args, **_kwargs):
+        return _render_result(png)
+
+    monkeypatch.setattr(
+        "motif_server.api.observations.design_render",
+        _fake_render,
+    )
+    app = create_app(project_root=tmp_path, workers=0)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/observations/generate",
+            json={
+                "schemaVersion": 1,
+                "projectRoot": str(tmp_path),
+                "selector": "mark/primary",
+                "kind": "actual-size",
+                "width": 64,
+            },
+        )
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["ok"] is True
+    assert body["kind"] == "actual-size"
+    assert body["width"] == 64
+    assert body["height"] == 40
+    assert "sourceArtifactSha256" not in body

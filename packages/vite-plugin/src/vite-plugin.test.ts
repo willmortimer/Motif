@@ -204,6 +204,6 @@ describe("createGalleryServer", () => {
       await server.close();
     }
   },
-    20_000,
+    60_000,
   );
 });

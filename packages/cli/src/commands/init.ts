@@ -1,5 +1,12 @@
-import { existsSync, readdirSync } from "node:fs";
-import { access, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
+import {
+  access,
+  mkdir,
+  readFile,
+  symlink,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 
 import { resolveUserPath } from "@motif/project";
@@ -239,13 +246,24 @@ async function scaffoldProject(
   return files;
 }
 
+export interface LinkCapsuleRuntimeModulesOptions {
+  /**
+   * When true, rewrite existing `@motif/*` symlinks to the selected runtime.
+   * Init keeps the default skip-if-exists behavior (`repair` unset/false).
+   */
+  readonly repair?: boolean;
+}
+
 /**
  * Point capsule `node_modules/@motif/*` at the installed runtime's node packages.
  * Does not add `@motif/*` dependencies to package.json (host or capsule).
+ * Existing links are skipped unless `options.repair` is true.
  */
-async function linkCapsuleRuntimeModules(
+export async function linkCapsuleRuntimeModules(
   capsuleRoot: string,
+  options: LinkCapsuleRuntimeModulesOptions = {},
 ): Promise<InitWrittenFile[]> {
+  const repair = options.repair === true;
   const files: InitWrittenFile[] = [];
   const runtime = resolveMotifRuntime(capsuleRoot);
   if (runtime === undefined || runtime.manifest === undefined) {
@@ -291,15 +309,44 @@ async function linkCapsuleRuntimeModules(
     const target = path.join(packagesDir, entry.name);
     const linkPath = path.join(scopeDir, packageName);
     const relativePath = path.join("node_modules", "@motif", packageName);
+    let replacing = false;
 
-    if (existsSync(linkPath)) {
-      files.push({ path: relativePath, action: "skipped" });
-      continue;
+    let existingStat: ReturnType<typeof lstatSync> | undefined;
+    try {
+      existingStat = lstatSync(linkPath);
+    } catch {
+      existingStat = undefined;
+    }
+
+    if (existingStat !== undefined) {
+      if (!repair) {
+        files.push({ path: relativePath, action: "skipped" });
+        continue;
+      }
+      if (!existingStat.isSymbolicLink()) {
+        writeDiagnostic(
+          `Skipped ${relativePath}: exists and is not a symlink (refusing to replace).`,
+        );
+        files.push({ path: relativePath, action: "skipped" });
+        continue;
+      }
+      try {
+        await unlink(linkPath);
+        replacing = true;
+      } catch (error) {
+        writeDiagnostic(
+          `Skipped ${relativePath}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        continue;
+      }
     }
 
     try {
       await symlink(target, linkPath, "dir");
-      files.push({ path: relativePath, action: "created" });
+      files.push({
+        path: relativePath,
+        action: replacing ? "updated" : "created",
+      });
     } catch (error) {
       writeDiagnostic(
         `Skipped ${relativePath}: ${error instanceof Error ? error.message : String(error)}`,

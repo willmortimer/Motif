@@ -6,7 +6,6 @@ import type { DiscoveryReport, PaletteColor } from "@motif/contracts";
 import type { MotifConfig, MotifDiscoveryConfig } from "@motif/core";
 import Color from "colorjs.io";
 import postcss from "postcss";
-import sharp from "sharp";
 import { glob } from "tinyglobby";
 
 const SCHEMA_VERSION = 1 as const;
@@ -156,6 +155,7 @@ export async function extractPaletteFromImage(
     );
   }
 
+  const { default: sharp } = await import("sharp");
   const { data, info } = await sharp(absolutePath)
     .ensureAlpha()
     .raw()

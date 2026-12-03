@@ -13,11 +13,13 @@
 #
 # Stages under versions/.staging-<pin> and renames into versions/<pin>.
 # Never installs into the live pin in place. Never rewrites a published 0.4.1 tree.
+# uv sync runs against the published pin path so .venv is path-stable (no .staging-).
 #
-# Also installs ~/.local/bin/motif (global launcher). That wrapper sets MOTIF_RUNTIME,
-# MOTIF_SVG, MOTIF_NODE_WORKER, MOTIF_VERSION, MOTIF_LAUNCHER=global, and MOTIF_PYTHON
-# from runtime.json, then execs the runtime's Node CLI. It does not fall back to a
-# git checkout.
+# Also installs ~/.local/bin/motif (global launcher). That wrapper is a stable
+# dispatcher: it walks for a Motif project / capsule pin, execs that pin's Node
+# CLI, and sets MOTIF_LAUNCHER=global. It does not export MOTIF_RUNTIME (so the
+# project pin is not treated as an override). It does not fall back to a git
+# checkout.
 #
 # Optional env:
 #   MOTIF_VERSION   pin under versions/ (default 0.4.2)
@@ -85,14 +87,12 @@ command -v uv >/dev/null 2>&1 || die "uv is required"
 command -v cargo >/dev/null 2>&1 || die "cargo is required"
 command -v rsync >/dev/null 2>&1 || die "rsync is required"
 command -v python3 >/dev/null 2>&1 || die "python3 is required"
+command -v node >/dev/null 2>&1 || die "node is required"
 
 SOURCE_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
 if [[ -z "${SOURCE_COMMIT}" ]]; then
-  SOURCE_COMMIT="9b00d4fca2d38a8287ac5e0b2304ad4bfcb3e3b3"
+  die "unable to resolve sourceCommit via git rev-parse HEAD in ${REPO_ROOT}"
 fi
-
-NODE_MAJOR="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo "24")"
-PYTHON_VERSION="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo "3.14")"
 
 echo "Motif runtime install"
 echo "  pin:      ${PIN}"
@@ -114,11 +114,8 @@ rsync -a \
   --exclude '.ruff_cache/' \
   "${REPO_ROOT}/python/" "${STAGING}/python/"
 
-echo "==> uv sync --locked"
-(
-  cd "${STAGING}/python"
-  uv sync --locked
-)
+# Defer `uv sync` until after publish so pyvenv.cfg / console scripts use the
+# final versions/<pin> path (not .staging-<pin>).
 
 echo "==> Copying Node workspace → ${STAGING}/node"
 cp "${REPO_ROOT}/package.json" "${STAGING}/node/package.json"
@@ -214,42 +211,20 @@ GALLERY_REL="gallery"
 NODE_ROOT_REL="node"
 
 require_path() {
-  local rel="$1"
-  local abs="${STAGING}/${rel}"
-  [[ -e "${abs}" ]] || die "required runtime path missing before manifest: ${rel}"
+  local root="$1"
+  local rel="$2"
+  local abs="${root}/${rel}"
+  [[ -e "${abs}" ]] || die "required runtime path missing: ${rel} (under ${root})"
 }
 
-require_path "${PYTHON_REL}"
-require_path "${MOTIF_SVG_REL}"
-require_path "node/node_modules"
-require_path "${WORKER_REL}"
-require_path "${GALLERY_REL}"
+require_path "${STAGING}" "${MOTIF_SVG_REL}"
+require_path "${STAGING}" "node/node_modules"
+require_path "${STAGING}" "${WORKER_REL}"
+require_path "${STAGING}" "${GALLERY_REL}"
 [[ -f "${STAGING}/gallery/index.html" || -f "${STAGING}/gallery/package.json" ]] \
   || die "gallery entry missing (index.html or package.json)"
-
-MANIFEST_PATH="${STAGING}/runtime.json"
-python3 - <<PY
-import json
-manifest = {
-  "schemaVersion": 1,
-  "version": "${PIN}",
-  "python": "${PYTHON_REL}",
-  "motifSvg": "${MOTIF_SVG_REL}",
-  "gallery": "${GALLERY_REL}",
-  "nodeRoot": "${NODE_ROOT_REL}",
-  "worker": "${WORKER_REL}",
-  "sourceCommit": "${SOURCE_COMMIT}",
-  "componentVersions": {
-    "node": "${NODE_MAJOR}",
-    "python": "${PYTHON_VERSION}",
-  },
-}
-path = "${MANIFEST_PATH}"
-with open(path, "w", encoding="utf-8") as fh:
-  json.dump(manifest, fh, indent=2)
-  fh.write("\n")
-print(f"Wrote {path}")
-PY
+[[ -f "${STAGING}/python/motif_server/__init__.py" ]] \
+  || die "python package missing under staging"
 
 echo "==> Publishing ${STAGING} → ${FINAL}"
 mkdir -p "${VERSIONS_DIR}"
@@ -268,23 +243,185 @@ fi
 
 RUNTIME_ROOT="${FINAL}"
 
+echo "==> uv sync --locked --extra shaping (published path)"
+(
+  cd "${RUNTIME_ROOT}/python"
+  uv sync --locked --extra shaping
+)
+
+require_path "${RUNTIME_ROOT}" "${PYTHON_REL}"
+require_path "${RUNTIME_ROOT}" "${MOTIF_SVG_REL}"
+require_path "${RUNTIME_ROOT}" "node/node_modules"
+require_path "${RUNTIME_ROOT}" "${WORKER_REL}"
+require_path "${RUNTIME_ROOT}" "${GALLERY_REL}"
+
+if grep -q '\.staging-' "${RUNTIME_ROOT}/python/.venv/pyvenv.cfg" 2>/dev/null; then
+  die "python/.venv/pyvenv.cfg still references .staging- after publish; uv sync must run on the final path"
+fi
+
+NODE_VERSION="$(node -v)"
+PYTHON_VERSION="$("${RUNTIME_ROOT}/${PYTHON_REL}" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])')"
+MOTIF_SVG_VERSION_JSON="$("${RUNTIME_ROOT}/${MOTIF_SVG_REL}" version 2>/dev/null || true)"
+MOTIF_SVG_COMPONENT="$(
+  python3 -c '
+import json, sys
+raw = sys.argv[1].strip()
+if not raw:
+    raise SystemExit("motif-svg version produced no output")
+data = json.loads(raw)
+resvg = data.get("resvg")
+name = data.get("name")
+if isinstance(resvg, str) and resvg:
+    print(resvg)
+elif isinstance(name, str) and name:
+    print(name)
+else:
+    print(raw)
+' "${MOTIF_SVG_VERSION_JSON}"
+)"
+
+MANIFEST_PATH="${RUNTIME_ROOT}/runtime.json"
+python3 - <<PY
+import json
+manifest = {
+  "schemaVersion": 1,
+  "version": "${PIN}",
+  "python": "${PYTHON_REL}",
+  "motifSvg": "${MOTIF_SVG_REL}",
+  "gallery": "${GALLERY_REL}",
+  "nodeRoot": "${NODE_ROOT_REL}",
+  "worker": "${WORKER_REL}",
+  "sourceCommit": "${SOURCE_COMMIT}",
+  "componentVersions": {
+    "node": "${NODE_VERSION}",
+    "python": "${PYTHON_VERSION}",
+    "motif-svg": "${MOTIF_SVG_COMPONENT}",
+  },
+}
+path = "${MANIFEST_PATH}"
+with open(path, "w", encoding="utf-8") as fh:
+  json.dump(manifest, fh, indent=2)
+  fh.write("\n")
+print(f"Wrote {path}")
+PY
+
 if [[ -z "${MOTIF_SKIP_WRAPPER:-}" ]]; then
   echo "==> Installing global launcher ${WRAPPER_PATH}"
   mkdir -p "$(dirname "${WRAPPER_PATH}")"
-  cat > "${WRAPPER_PATH}" <<EOF
+  cat > "${WRAPPER_PATH}" <<'EOF'
 #!/usr/bin/env bash
 # Motif global launcher — checkout-independent. Generated by scripts/install-motif.sh.
+# Stable dispatcher: selects ~/.local/share/motif/versions/<pin> from the project
+# capsule pin. Does not export MOTIF_RUNTIME. Does not fall back to a git checkout.
 set -euo pipefail
-RUNTIME_ROOT="${RUNTIME_ROOT}"
-MANIFEST="\${RUNTIME_ROOT}/runtime.json"
-if [[ ! -f "\${MANIFEST}" ]]; then
-  echo "error: Motif runtime manifest missing at \${MANIFEST}" >&2
-  echo "       Re-run scripts/install-motif.sh" >&2
+
+VERSIONS_DIR="${HOME}/.local/share/motif/versions"
+DEFAULT_PIN="0.4.2"
+
+die() {
+  echo "error: $*" >&2
   exit 1
+}
+
+# Parse a simple --root <dir> before choosing a version (not a full CLI parser).
+WALK_START="$(pwd)"
+args=("$@")
+i=0
+while [[ $i -lt ${#args[@]} ]]; do
+  case "${args[$i]}" in
+    --root)
+      next_i=$((i + 1))
+      if [[ $next_i -ge ${#args[@]} ]]; then
+        die "Missing value for --root"
+      fi
+      WALK_START="${args[$next_i]}"
+      break
+      ;;
+    --root=*)
+      WALK_START="${args[$i]#--root=}"
+      break
+      ;;
+  esac
+  i=$((i + 1))
+done
+
+# Same capsule rule as findProjectRoot: motif.config.ts, or motif/motif.config.ts.
+find_project_root() {
+  local current
+  current="$(cd "$1" 2>/dev/null && pwd)" || return 1
+  while true; do
+    if [[ -f "${current}/motif.config.ts" ]]; then
+      printf '%s\n' "${current}"
+      return 0
+    fi
+    if [[ -f "${current}/motif/motif.config.ts" ]]; then
+      printf '%s\n' "${current}/motif"
+      return 0
+    fi
+    local parent
+    parent="$(dirname "${current}")"
+    if [[ "${parent}" == "${current}" ]]; then
+      return 1
+    fi
+    current="${parent}"
+  done
+}
+
+read_project_pin() {
+  local project_root="$1"
+  local package_json="${project_root}/package.json"
+  if [[ ! -f "${package_json}" ]]; then
+    return 1
+  fi
+  python3 - "${package_json}" <<'PY'
+import json, sys
+try:
+    raw = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    raise SystemExit(1)
+motif = raw.get("motif") if isinstance(raw, dict) else None
+runtime = motif.get("runtime") if isinstance(motif, dict) else None
+if not isinstance(runtime, str) or not runtime.strip():
+    raise SystemExit(1)
+print(runtime.strip())
+PY
+}
+
+PIN=""
+if PROJECT_ROOT="$(find_project_root "${WALK_START}")"; then
+  if PROJECT_PIN="$(read_project_pin "${PROJECT_ROOT}")"; then
+    PIN="${PROJECT_PIN}"
+  fi
 fi
+if [[ -z "${PIN}" ]]; then
+  if [[ -n "${MOTIF_VERSION:-}" ]]; then
+    PIN="${MOTIF_VERSION}"
+  else
+    PIN="${DEFAULT_PIN}"
+  fi
+fi
+
+# User MOTIF_RUNTIME override: pass through unchanged; do not force a pin path.
+if [[ -n "${MOTIF_RUNTIME:-}" ]]; then
+  RUNTIME_ROOT="${MOTIF_RUNTIME}"
+else
+  RUNTIME_ROOT="${VERSIONS_DIR}/${PIN}"
+  if [[ ! -d "${RUNTIME_ROOT}" ]]; then
+    die "Motif runtime version ${PIN} is missing at ${RUNTIME_ROOT} (re-run scripts/install-motif.sh)"
+  fi
+  if [[ ! -f "${RUNTIME_ROOT}/runtime.json" ]]; then
+    die "Motif runtime version ${PIN} is missing runtime.json at ${RUNTIME_ROOT}/runtime.json (re-run scripts/install-motif.sh)"
+  fi
+fi
+
+MANIFEST="${RUNTIME_ROOT}/runtime.json"
+if [[ ! -f "${MANIFEST}" ]]; then
+  die "Motif runtime manifest missing at ${MANIFEST}"
+fi
+
 read_manifest_field() {
-  local key="\$1"
-  python3 - "\$MANIFEST" "\$key" <<'PY'
+  local key="$1"
+  python3 - "$MANIFEST" "$key" <<'PY'
 import json, sys
 manifest = json.load(open(sys.argv[1], encoding="utf-8"))
 key = sys.argv[2]
@@ -294,34 +431,37 @@ if not isinstance(value, str) or not value:
 print(value)
 PY
 }
-MOTIF_SVG_REL="\$(read_manifest_field motifSvg)"
-WORKER_REL="\$(read_manifest_field worker)"
-PYTHON_REL="\$(read_manifest_field python)"
-VERSION="\$(read_manifest_field version)"
+
+MOTIF_SVG_REL="$(read_manifest_field motifSvg)"
+WORKER_REL="$(read_manifest_field worker)"
+PYTHON_REL="$(read_manifest_field python)"
+VERSION="$(read_manifest_field version)"
+
 resolve_abs() {
-  local rel="\$1"
-  if [[ "\$rel" = /* ]]; then
-    printf '%s\n' "\$rel"
+  local rel="$1"
+  if [[ "$rel" = /* ]]; then
+    printf '%s\n' "$rel"
   else
-    printf '%s\n' "\${RUNTIME_ROOT}/\${rel}"
+    printf '%s\n' "${RUNTIME_ROOT}/${rel}"
   fi
 }
-export MOTIF_RUNTIME="\${RUNTIME_ROOT}"
-export MOTIF_VERSION="\${VERSION}"
+
+export MOTIF_VERSION="${VERSION}"
 export MOTIF_LAUNCHER="global"
-export MOTIF_SVG="\$(resolve_abs "\${MOTIF_SVG_REL}")"
-export MOTIF_NODE_WORKER="\$(resolve_abs "\${WORKER_REL}")"
-export MOTIF_PYTHON="\$(resolve_abs "\${PYTHON_REL}")"
-CLI_BIN="\${RUNTIME_ROOT}/node/packages/cli/bin/motif.mjs"
-if [[ ! -f "\${CLI_BIN}" ]]; then
-  echo "error: Motif CLI missing at \${CLI_BIN}" >&2
-  exit 1
+export MOTIF_SVG="$(resolve_abs "${MOTIF_SVG_REL}")"
+export MOTIF_NODE_WORKER="$(resolve_abs "${WORKER_REL}")"
+export MOTIF_PYTHON="$(resolve_abs "${PYTHON_REL}")"
+# Intentionally do not export MOTIF_RUNTIME — resolveMotifRuntime treats that as a
+# user override and would ignore the project pin. Pass through only if the user set it.
+
+CLI_BIN="${RUNTIME_ROOT}/node/packages/cli/bin/motif.mjs"
+if [[ ! -f "${CLI_BIN}" ]]; then
+  die "Motif CLI missing at ${CLI_BIN}"
 fi
 if ! command -v node >/dev/null 2>&1; then
-  echo "error: node is required to run Motif" >&2
-  exit 1
+  die "node is required to run Motif"
 fi
-exec node "\${CLI_BIN}" "\$@"
+exec node "${CLI_BIN}" "$@"
 EOF
   chmod +x "${WRAPPER_PATH}"
 fi
@@ -329,5 +469,5 @@ fi
 echo
 echo "Done. Runtime published at ${RUNTIME_ROOT}"
 echo "  launcher: ${WRAPPER_PATH}"
-echo "  MOTIF_RUNTIME is set by the launcher; do not point tools at a git checkout."
+echo "  Global launcher selects the project pin; it does not export MOTIF_RUNTIME."
 echo

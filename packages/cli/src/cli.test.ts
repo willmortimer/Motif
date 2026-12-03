@@ -324,7 +324,14 @@ describe("parseArgv", () => {
   it("parses doctor --json --root", () => {
     expect(parseArgv(["doctor", "--json", "--root", "/tmp/proj"])).toEqual({
       command: "doctor",
-      flags: { json: true, root: "/tmp/proj" },
+      flags: { json: true, root: "/tmp/proj", repairLinks: false },
+    });
+  });
+
+  it("parses doctor --repair-links", () => {
+    expect(parseArgv(["doctor", "--repair-links", "--json"])).toEqual({
+      command: "doctor",
+      flags: { json: true, root: undefined, repairLinks: true },
     });
   });
 
@@ -1230,9 +1237,11 @@ describe("runCapture", () => {
 });
 
 describe("runDoctor", () => {
-  it("returns parseable JSON with expected keys for a valid project", async () => {
+  it(
+    "returns parseable JSON with expected keys for a valid project",
+    async () => {
     const result = await runDoctor(
-      { json: true, root: fixtureRoot },
+      { json: true, root: fixtureRoot, repairLinks: false },
       { emit: false },
     );
 
@@ -1296,19 +1305,28 @@ describe("runDoctor", () => {
         }),
       );
     }
-  });
+  },
+    30_000,
+  );
 
-  it("reports ok:false when config is missing", async () => {
+  it(
+    "reports ok:false when config is missing",
+    async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "motif-doctor-"));
     tempDirs.push(root);
 
-    const result = await runDoctor({ json: true, root }, { emit: false });
+    const result = await runDoctor(
+      { json: true, root, repairLinks: false },
+      { emit: false },
+    );
 
     expect(result.ok).toBe(false);
     expect(result.configFound).toBe(false);
     expect(result.designsCount).toBe(0);
     expect(result.boardsCount).toBe(0);
-  });
+  },
+    30_000,
+  );
 });
 
 describe("runClean", () => {

@@ -1,8 +1,8 @@
 """Observation generation route.
 
 Renders through the typed Node ``design.render`` helper (``design_render``),
-publishes a kind-specific PNG, and returns ``ObservationResult`` fields with
-optical measurements.
+always measures the artwork PNG, publishes a kind-specific PNG, and returns
+``ObservationResult`` fields with optical measurements.
 
 With ``MOTIF_OBSERVE_STUB=1``, publishes an 8x8 PNG for artwork / actual-size
 tests. Unavailable kinds still return ``observation_unavailable``.
@@ -32,6 +32,8 @@ _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _STUB_REVISION = "0" * 64
 _UNAVAILABLE_KINDS = frozenset({"boundary-difference", "evaluation-board"})
 _STUB_KINDS = frozenset({"artwork", "actual-size"})
+_CONTOUR_BG = 245
+_CONTOUR_STROKE = 20
 
 
 class ObservationGenerateBody(BaseModel):
@@ -75,28 +77,13 @@ def build_observations_router() -> APIRouter:
                 width=body.width,
             )
 
-        png_bytes, revision_hash = _png_for_kind(
+        return _generate_observation(
             root,
             selector=selector,
             kind=body.kind,
             width=body.width,
             project_id=root.name or "project",
         )
-        published = publish_object(root, png_bytes)
-        rgba = _decode_png_rgba(png_bytes)
-        report = measure_optical(rgba, artifact_sha256=published.sha256)
-        result = ObservationResult(
-            schemaVersion=1,
-            selector=selector,
-            kind=body.kind,
-            width=body.width,
-            artifactSha256=published.sha256,
-            revisionHash=revision_hash,
-            measurements=report.measurements,
-        )
-        payload = result.model_dump(mode="json")
-        payload["ok"] = True
-        return payload
 
     return router
 
@@ -113,66 +100,87 @@ def _require_explicit_selector(selector: str) -> str:
     return text
 
 
-def _png_for_kind(
+def _generate_observation(
     project_root: Any,
     *,
     selector: str,
     kind: ObservationKind,
     width: int,
     project_id: str,
-) -> tuple[bytes, str]:
-    """Dispatch observation kind; return published PNG bytes and revision hash."""
+) -> dict[str, Any]:
     canvas = int(width)
     if canvas < 1:
         raise PersistenceError("width must be a positive integer", "invalid_request")
 
+    # Always render the artwork first; optical measurements use this raster.
+    rendered = design_render(
+        project_root,
+        selector=selector,
+        parameter="width",
+        value=canvas,
+        project_id=project_id,
+        raster_fit="aspect" if kind == "actual-size" else None,
+    )
+    artwork_png = rendered.png_bytes
+    revision_hash = rendered.revision_hash
+
     if kind == "artwork":
-        rendered = design_render(
+        return _publish_measured_result(
             project_root,
             selector=selector,
-            parameter="width",
-            value=canvas,
-            project_id=project_id,
+            kind=kind,
+            width=canvas,
+            revision_hash=revision_hash,
+            artwork_png=artwork_png,
+            result_png=artwork_png,
         )
-        return rendered.png_bytes, rendered.revision_hash
 
     if kind == "actual-size":
-        rendered = design_render(
+        out_w, out_h = _assert_actual_size_dimensions(
+            artwork_png,
+            canvas,
+            expected_width=rendered.png_width,
+            expected_height=rendered.png_height,
+        )
+        return _publish_measured_result(
             project_root,
             selector=selector,
-            parameter="width",
-            value=canvas,
-            project_id=project_id,
+            kind=kind,
+            width=out_w,
+            height=out_h,
+            revision_hash=revision_hash,
+            artwork_png=artwork_png,
+            result_png=artwork_png,
         )
-        _assert_actual_size_width(rendered.png_bytes, canvas)
-        return rendered.png_bytes, rendered.revision_hash
 
     if kind == "construction":
-        rendered = design_render(
-            project_root,
-            selector=selector,
-            parameter="width",
-            value=canvas,
-            project_id=project_id,
-        )
         if rendered.construction is None:
             raise PersistenceError(
                 "construction observation is unavailable",
                 "observation_unavailable",
             )
         legend = _construction_legend_png(rendered.construction, canvas)
-        return legend, rendered.revision_hash
-
-    if kind == "contours":
-        rendered = design_render(
+        return _publish_measured_result(
             project_root,
             selector=selector,
-            parameter="width",
-            value=canvas,
-            project_id=project_id,
+            kind=kind,
+            width=canvas,
+            revision_hash=revision_hash,
+            artwork_png=artwork_png,
+            result_png=legend,
         )
-        contour_png = _contours_png(rendered.png_bytes)
-        return contour_png, rendered.revision_hash
+
+    if kind == "contours":
+        contour_png = _contours_png(artwork_png)
+        return _publish_measured_result(
+            project_root,
+            selector=selector,
+            kind=kind,
+            width=canvas,
+            revision_hash=revision_hash,
+            artwork_png=artwork_png,
+            result_png=contour_png,
+        )
 
     raise PersistenceError(
         f"{kind} observation is unavailable",
@@ -180,17 +188,89 @@ def _png_for_kind(
     )
 
 
-def _assert_actual_size_width(png_bytes: bytes, requested_width: int) -> None:
+def _publish_measured_result(
+    project_root: Any,
+    *,
+    selector: str,
+    kind: ObservationKind,
+    width: int,
+    revision_hash: str,
+    artwork_png: bytes,
+    result_png: bytes,
+    height: int | None = None,
+) -> dict[str, Any]:
+    """Publish artwork (for measurements) and the kind image; build ObservationResult."""
+    artwork_published = publish_object(project_root, artwork_png)
+    artwork_rgba = _decode_png_rgba(artwork_png)
+    report = measure_optical(artwork_rgba, artifact_sha256=artwork_published.sha256)
+
+    if result_png is artwork_png or result_png == artwork_png:
+        artifact_sha = artwork_published.sha256
+        source_sha: str | None = None
+        result_h = height
+        if result_h is None:
+            result_h = int(artwork_rgba.shape[0])
+    else:
+        result_published = publish_object(project_root, result_png)
+        artifact_sha = result_published.sha256
+        source_sha = artwork_published.sha256
+        if height is not None:
+            result_h = height
+        else:
+            result_rgba = _decode_png_rgba(result_png)
+            result_h = int(result_rgba.shape[0])
+
+    result = ObservationResult(
+        schemaVersion=1,
+        selector=selector,
+        kind=kind,
+        width=width,
+        height=result_h if kind == "actual-size" else None,
+        artifactSha256=artifact_sha,
+        sourceArtifactSha256=source_sha,
+        revisionHash=revision_hash,
+        measurements=report.measurements,
+    )
+    payload = result.model_dump(mode="json")
+    for key in ("height", "sourceArtifactSha256"):
+        if payload.get(key) is None:
+            payload.pop(key, None)
+    payload["ok"] = True
+    return payload
+
+
+def _assert_actual_size_dimensions(
+    png_bytes: bytes,
+    requested_width: int,
+    *,
+    expected_width: int | None = None,
+    expected_height: int | None = None,
+) -> tuple[int, int]:
+    """Decode PNG; require native width/height to match the requested output size."""
     rgba = _decode_png_rgba(png_bytes)
+    actual_height = int(rgba.shape[0])
     actual_width = int(rgba.shape[1])
-    if actual_width != requested_width:
+    width_ok = actual_width == requested_width
+    if expected_width is not None:
+        width_ok = width_ok and actual_width == expected_width
+    height_ok = actual_height >= 1
+    if expected_height is not None:
+        height_ok = actual_height == expected_height
+    if not width_ok or not height_ok:
         raise PersistenceError(
             (
                 "actual-size observation unavailable: "
-                f"rendered width {actual_width} != requested {requested_width}"
+                f"rendered {actual_width}x{actual_height} "
+                f"!= requested {requested_width}"
+                + (
+                    f"x{expected_height}"
+                    if expected_height is not None
+                    else f" (width {requested_width})"
+                )
             ),
             "observation_unavailable",
         )
+    return actual_width, actual_height
 
 
 def _construction_legend_png(graph: dict[str, Any], width: int) -> bytes:
@@ -264,8 +344,11 @@ def _contours_png(artwork_png: bytes) -> bytes:
     prepared = prepare_image(bgra, has_icc_profile=False)
     segmented = segment_prepared(prepared)
     height, width = prepared.height, prepared.width
-    canvas = np.zeros((height, width, 4), dtype=np.uint8)
+    # Light background + dark stroke so boundaries are visible (never opaque black
+    # on black, and never byte-identical to the artwork).
+    canvas = np.full((height, width, 4), _CONTOUR_BG, dtype=np.uint8)
     canvas[:, :, 3] = 255
+    stroke = (_CONTOUR_STROKE, _CONTOUR_STROKE, _CONTOUR_STROKE, 255)
     drew = False
     for contour in segmented.scene.contours:
         if not contour.points:
@@ -275,7 +358,7 @@ def _contours_png(artwork_png: bytes) -> bytes:
             canvas,
             [pts],
             isClosed=True,
-            color=(0, 0, 0, 255),
+            color=stroke,
             thickness=1,
             lineType=cv2.LINE_AA,
         )
@@ -324,16 +407,21 @@ def _stub_observation(
     published = publish_object(project_root, png)
     rgba = _decode_png_rgba(png)
     report = measure_optical(rgba, artifact_sha256=published.sha256)
+    height = _STUB_SIZE if kind == "actual-size" else None
     result = ObservationResult(
         schemaVersion=1,
         selector=selector,
         kind=kind,
         width=width,
+        height=height,
         artifactSha256=published.sha256,
         revisionHash=_STUB_REVISION,
         measurements=report.measurements,
     )
     payload = result.model_dump(mode="json")
+    for key in ("height", "sourceArtifactSha256"):
+        if payload.get(key) is None:
+            payload.pop(key, None)
     payload["ok"] = True
     payload["stub"] = True
     return payload

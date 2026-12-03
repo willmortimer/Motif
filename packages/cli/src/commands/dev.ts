@@ -21,6 +21,8 @@ import {
   waitForMotifServiceHealth,
 } from "./serve.ts";
 
+export const SERVICE_SHUTDOWN_GRACE_MS = 5_000;
+
 function resolveDevProjectRoot(flags: DevFlags): string {
   if (flags.root !== undefined) {
     return path.resolve(flags.root);
@@ -42,23 +44,73 @@ function canonicalPath(value: string): string {
   }
 }
 
-async function waitForChildExit(child: ChildProcess): Promise<void> {
+export async function waitForChildExit(
+  child: ChildProcess,
+  timeoutMs?: number,
+): Promise<boolean> {
   if (child.exitCode !== null || child.signalCode !== null) {
-    return;
+    return true;
   }
-  await new Promise<void>((resolve) => {
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    let timer: NodeJS.Timeout | undefined;
+    const finish = (exited: boolean) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      resolve(exited);
+    };
     child.once("exit", () => {
-      resolve();
+      finish(true);
     });
+    if (timeoutMs !== undefined) {
+      timer = setTimeout(() => {
+        finish(false);
+      }, timeoutMs);
+    }
   });
 }
 
-async function stopStartedService(child: ChildProcess): Promise<void> {
+export async function stopStartedService(
+  child: ChildProcess,
+  options?: { graceMs?: number },
+): Promise<void> {
+  const graceMs = options?.graceMs ?? SERVICE_SHUTDOWN_GRACE_MS;
   if (child.exitCode !== null || child.signalCode !== null) {
     return;
   }
   child.kill("SIGTERM");
-  await waitForChildExit(child);
+  const exitedAfterTerm = await waitForChildExit(child, graceMs);
+  if (
+    !exitedAfterTerm &&
+    child.exitCode === null &&
+    child.signalCode === null
+  ) {
+    child.kill("SIGKILL");
+    await waitForChildExit(child);
+  }
+}
+
+export function shouldSignalSpawnedDevService(
+  startedService: boolean,
+  serviceChild: ChildProcess | undefined,
+): serviceChild is ChildProcess {
+  return startedService && serviceChild !== undefined;
+}
+
+export async function shutdownSpawnedDevService(
+  startedService: boolean,
+  serviceChild: ChildProcess | undefined,
+  stopChild: (child: ChildProcess) => Promise<void> = stopStartedService,
+): Promise<void> {
+  if (!shouldSignalSpawnedDevService(startedService, serviceChild)) {
+    return;
+  }
+  await stopChild(serviceChild);
 }
 
 export async function runDev(flags: DevFlags): Promise<void> {
@@ -147,9 +199,7 @@ export async function runDev(flags: DevFlags): Promise<void> {
     }
     shuttingDown = true;
     await server.close();
-    if (serviceChild !== undefined && startedService && !serviceChild.killed) {
-      serviceChild.kill("SIGTERM");
-    }
+    await shutdownSpawnedDevService(startedService, serviceChild);
     process.exit(0);
   };
 

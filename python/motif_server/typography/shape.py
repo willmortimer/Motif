@@ -33,8 +33,9 @@ class ShapeResult:
     """Result of ``shape_text``.
 
     When ``uharfbuzz`` is missing, ``ok`` is False, ``code`` is
-    ``shaping_unavailable``, and ``glyphs`` still carry fontTools advances so
-    outlining can proceed. HarfBuzz output is never invented.
+    ``shaping_unavailable``, and ``glyphs`` still carry fontTools advances for
+    diagnostics / semantic honesty. HarfBuzz output is never invented; outline
+    export must refuse this fallback rather than place from those advances.
     """
 
     ok: bool

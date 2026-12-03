@@ -259,11 +259,16 @@ export interface ResolveMotifRuntimeOptions {
 
 /**
  * Resolution order:
- * 1. Project pin from `motif.config.ts` / capsule `package.json` `motif.runtime`
- * 2. `MOTIF_RUNTIME` path override (doctor must report it)
- * 3. `~/.local/share/motif/versions/<pin>/` when `runtime.json` is a complete manifest
- * 4. Checkout fallback only when this CLI lives inside a Motif git checkout
- *    and the process is not the global launcher
+ * 1. `MOTIF_RUNTIME` path override when the user exported it (doctor reports
+ *    `runtimeOverride: MOTIF_RUNTIME`). The global launcher must not set this —
+ *    pin selection by `~/.local/bin/motif` is not an override.
+ * 2. `~/.local/share/motif/versions/<pin>/` for the project pin
+ *    (`motif.config.ts` / capsule `package.json` `motif.runtime`, else
+ *    `MOTIF_VERSION`, else `0.4.2`) when `runtime.json` is a complete manifest
+ * 3. Checkout fallback only when this CLI lives inside a Motif git checkout
+ *    and the process is not the global launcher (`MOTIF_LAUNCHER=global` or
+ *    argv under `~/.local/bin/motif`). No checkout fallback when the pin is
+ *    missing under the global launcher.
  */
 export function resolveMotifRuntime(
   startDir: string = process.cwd(),

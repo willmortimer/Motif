@@ -445,7 +445,9 @@ export const ObservationResultSchema = z
       "evaluation-board",
     ]),
     width: z.number().int().positive(),
+    height: z.number().int().positive().optional(),
     artifactSha256: z.string(),
+    sourceArtifactSha256: z.string().optional(),
     revisionHash: z.string(),
     measurements: z.array(OpticalMeasurementSchema),
   })

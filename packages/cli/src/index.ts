@@ -1,55 +1,9 @@
-import { runBaseline } from "./commands/baseline.ts";
-import { runBoard } from "./commands/board.ts";
-import { runCapture } from "./commands/capture.ts";
-import { runCi } from "./commands/ci.ts";
-import { runClean } from "./commands/clean.ts";
-import { runDev } from "./commands/dev.ts";
-import { runDiff } from "./commands/diff.ts";
-import { runDiscover, runPalette } from "./commands/discover.ts";
-import { runDoctor } from "./commands/doctor.ts";
-import { runExport } from "./commands/export.ts";
-import { runGraph } from "./commands/graph.ts";
-import { runInit } from "./commands/init.ts";
-import { runInspect } from "./commands/inspect.ts";
-import { runList } from "./commands/list.ts";
-import { runMatrix } from "./commands/matrix.ts";
-import { runJobList } from "./commands/job.ts";
-import { runMcp } from "./commands/mcp.ts";
-import { runProjectMigrate } from "./commands/project.ts";
-import { runRender } from "./commands/render.ts";
-import { runServe } from "./commands/serve.ts";
-import { runValidate } from "./commands/validate.ts";
 import { ExitCode } from "./exit-codes.ts";
 import { parseArgv } from "./parse-argv.ts";
 import { emitError } from "./protocol.ts";
 
 export { ExitCode } from "./exit-codes.ts";
 export { parseArgv } from "./parse-argv.ts";
-export { runBaseline } from "./commands/baseline.ts";
-export { runBoard } from "./commands/board.ts";
-export { runCapture } from "./commands/capture.ts";
-export { runCi } from "./commands/ci.ts";
-export { runClean } from "./commands/clean.ts";
-export { runDev } from "./commands/dev.ts";
-export { runDiff } from "./commands/diff.ts";
-export { runDiscover, runPalette } from "./commands/discover.ts";
-export { runDoctor } from "./commands/doctor.ts";
-export { runExport } from "./commands/export.ts";
-export { runGraph } from "./commands/graph.ts";
-export { runInit } from "./commands/init.ts";
-export { runInspect } from "./commands/inspect.ts";
-export { runList } from "./commands/list.ts";
-export { runMatrix } from "./commands/matrix.ts";
-export { runJobList } from "./commands/job.ts";
-export { runMcp } from "./commands/mcp.ts";
-export { runProjectMigrate } from "./commands/project.ts";
-export { runRender } from "./commands/render.ts";
-export { runServe } from "./commands/serve.ts";
-export { runValidate } from "./commands/validate.ts";
-export {
-  createMotifMcpServer,
-  startMotifMcpServer,
-} from "./mcp-server.ts";
 export type { BaselineResult } from "./commands/baseline.ts";
 export type { BoardResult } from "./commands/board.ts";
 export type { CaptureResult } from "./commands/capture.ts";
@@ -78,72 +32,115 @@ export async function runCli(argv: string[]): Promise<number> {
     json = parsed.flags.json;
 
     switch (parsed.command) {
-      case "init":
+      case "init": {
+        const { runInit } = await import("./commands/init.ts");
         await runInit(parsed.flags);
         return ExitCode.Ok;
-      case "list":
+      }
+      case "list": {
+        const { runList } = await import("./commands/list.ts");
         await runList(parsed.flags);
         return ExitCode.Ok;
-      case "inspect":
+      }
+      case "inspect": {
+        const { runInspect } = await import("./commands/inspect.ts");
         await runInspect(parsed.flags);
         return ExitCode.Ok;
-      case "render":
+      }
+      case "render": {
+        const { runRender } = await import("./commands/render.ts");
         await runRender(parsed.flags);
         return ExitCode.Ok;
-      case "dev":
+      }
+      case "dev": {
+        const { runDev } = await import("./commands/dev.ts");
         await runDev(parsed.flags);
         return ExitCode.Ok;
-      case "board":
+      }
+      case "board": {
+        const { runBoard } = await import("./commands/board.ts");
         await runBoard(parsed.flags);
         return ExitCode.Ok;
-      case "capture":
+      }
+      case "capture": {
+        const { runCapture } = await import("./commands/capture.ts");
         await runCapture(parsed.flags);
         return ExitCode.Ok;
-      case "validate":
+      }
+      case "validate": {
+        const { runValidate } = await import("./commands/validate.ts");
         await runValidate(parsed.flags);
         return ExitCode.Ok;
-      case "export":
+      }
+      case "export": {
+        const { runExport } = await import("./commands/export.ts");
         await runExport(parsed.flags);
         return ExitCode.Ok;
-      case "matrix":
+      }
+      case "matrix": {
+        const { runMatrix } = await import("./commands/matrix.ts");
         await runMatrix(parsed.flags);
         return ExitCode.Ok;
-      case "diff":
+      }
+      case "diff": {
+        const { runDiff } = await import("./commands/diff.ts");
         await runDiff(parsed.flags);
         return ExitCode.Ok;
-      case "doctor":
+      }
+      case "doctor": {
+        const { runDoctor } = await import("./commands/doctor.ts");
         await runDoctor(parsed.flags);
         return ExitCode.Ok;
-      case "clean":
+      }
+      case "clean": {
+        const { runClean } = await import("./commands/clean.ts");
         await runClean(parsed.flags);
         return ExitCode.Ok;
-      case "graph":
+      }
+      case "graph": {
+        const { runGraph } = await import("./commands/graph.ts");
         await runGraph(parsed.flags);
         return ExitCode.Ok;
-      case "baseline":
+      }
+      case "baseline": {
+        const { runBaseline } = await import("./commands/baseline.ts");
         await runBaseline(parsed.flags);
         return ExitCode.Ok;
+      }
       case "ci": {
+        const { runCi } = await import("./commands/ci.ts");
         const result = await runCi(parsed.flags);
         return result.ok ? ExitCode.Ok : ExitCode.Validation;
       }
-      case "mcp":
+      case "mcp": {
+        const { runMcp } = await import("./commands/mcp.ts");
         await runMcp(parsed.flags);
         return ExitCode.Ok;
-      case "serve":
+      }
+      case "serve": {
+        const { runServe } = await import("./commands/serve.ts");
         return await runServe(parsed.flags);
-      case "job":
+      }
+      case "job": {
+        const { runJobList } = await import("./commands/job.ts");
         await runJobList(parsed.flags);
         return ExitCode.Ok;
-      case "project":
+      }
+      case "project": {
+        const { runProjectMigrate } = await import("./commands/project.ts");
         await runProjectMigrate(parsed.flags);
         return ExitCode.Ok;
-      case "discover":
+      }
+      case "discover": {
+        const { runDiscover } = await import("./commands/discover.ts");
         await runDiscover(parsed.flags);
         return ExitCode.Ok;
-      case "palette":
+      }
+      case "palette": {
+        const { runPalette } = await import("./commands/discover.ts");
         await runPalette(parsed.flags);
         return ExitCode.Ok;
+      }
       default: {
         const exhaustive: never = parsed;
         return exhaustive;

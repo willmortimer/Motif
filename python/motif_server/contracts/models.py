@@ -487,7 +487,9 @@ class ObservationResult(_StrictModel):
         "evaluation-board",
     ]
     width: int = Field(gt=0)
+    height: int | None = Field(default=None, gt=0)
     artifactSha256: str
+    sourceArtifactSha256: str | None = None
     revisionHash: str
     measurements: list[OpticalMeasurement]
 
