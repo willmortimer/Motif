@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "milestone": "v0.4.2-closeout",
+  "testedBase": "3899205c841a05f881b3b0301668233505067bf3",
+  "installedCommit": "44ea27e64802366bbe7cdcf2a9d45671a9e32d9e",
+  "releaseCommit": "the commit that adds this file; the installed runtime is installedCommit",
+  "done": true,
+  "reason": "Typography, observations, the pin launcher, and dev shutdown are on the installed 0.4.2 runtime. Kage qualification passed against that install. GitHub Actions stays deferred because the self-hosted runner label is still unconfirmed. No Kage brand art was created and the Kage repository was not committed.",
+  "rows": [
+    {
+      "id": "python-tests",
+      "result": "pass",
+      "evidence": "cd python && uv run pytest after uv sync --locked --extra shaping: 198 passed, 1 warning. Typography and observation tests passed with uharfbuzz 0.57.0."
+    },
+    {
+      "id": "javascript-verify",
+      "result": "pass",
+      "evidence": "mise run typecheck and mise run smoke passed on 44ea27e. pnpm -r --workspace-concurrency=2 run test passed, including CLI 60/60 and vite-plugin 8/8. Unbounded mise run verify hit gallery and doctor timeouts while the full suite ran in parallel; those same tests passed when the suite was not saturated. Doctor and discover traces required canvas 0 times."
+    },
+    {
+      "id": "installed-runtime",
+      "result": "pass",
+      "evidence": "scripts/install-motif.sh with MOTIF_RUNTIME unset published ~/.local/share/motif/versions/0.4.2. runtime.json sourceCommit is 44ea27e64802366bbe7cdcf2a9d45671a9e32d9e. componentVersions are node v24.22.1, python 3.14.0, motif-svg 0.50.0. pyvenv.cfg has no .staging- path. The published interpreter imports fontTools and uharfbuzz. versions/0.4.1 remains. The global launcher does not export MOTIF_RUNTIME."
+    },
+    {
+      "id": "kage-doctor",
+      "result": "pass",
+      "evidence": "From ~/Developer/kage with MOTIF_REPO and MOTIF_RUNTIME unset, motif doctor --json reported ok, runtime 0.4.2, runtimeSource installed, runtimeOverride absent, motif-svg under versions/0.4.2/bin/motif-svg, projectRoot the capsule, and typography shaping available. No stale-link warnings."
+    },
+    {
+      "id": "kage-discover",
+      "result": "pass",
+      "evidence": "motif discover --dry-run --json reported projectRoot /Users/willmortimer/Developer/kage/motif, hostRoot /Users/willmortimer/Developer/kage, asset apps/kage-ui/ui/assets/tray-icon.png, and 110 colors."
+    },
+    {
+      "id": "kage-render",
+      "result": "pass",
+      "evidence": "motif render example/default --format png wrote .motif/output/example/default.png, 256x256, sha256 e4312751b794d87a7ea2c5e89769785fa321e6b76684bdc3ea1da73f0f9d19b8."
+    },
+    {
+      "id": "kage-observations",
+      "result": "pass",
+      "evidence": "POST /api/v1/observations/generate for example/default at width 128. Artwork and actual-size share artifact 9fd32b599492dc5a12ce8d21a2a0b1f69f3be05829d4ba3ec6225cc273dd269c and omit sourceArtifactSha256. Actual-size decoded and reported 128x128, matching the square example. Contours artifact 8611d70843bce98c165f5c8caa7c2c9fdd6684ece6172964b1903516e2a31eb6 names the artwork as sourceArtifactSha256. Contour corner pixels are 245 and the darkest pixel is 35. Each result has 6 measurements and revision 271e66fb6f432f88fdbf7962e78003248fda29ba2e63292e7c77b2c2096b4f78."
+    },
+    {
+      "id": "kage-optical-study",
+      "result": "pass",
+      "evidence": "A local MCP client spawned ~/.local/bin/motif mcp --root the capsule and called optical_study for example/default width stops 32 and 64. The tool returned ok, contactSheetArtifactId 1e42b06f56b7e731300e06761c42f8a08f1e339ba1f4fc4eecde4fb6e8e8ae38, two stops, and a PNG image of 3083 bytes."
+    },
+    {
+      "id": "kage-dev-shutdown",
+      "result": "pass",
+      "evidence": "motif dev from ~/Developer/kage printed Motif gallery: http://127.0.0.1:4178 and started the service on 127.0.0.1:4781. SIGINT closed the gallery, the owned uvicorn process logged shutdown complete, and the dev command exited 0. Port 4781 was free afterward."
+    },
+    {
+      "id": "kage-tree",
+      "result": "pass",
+      "evidence": "Host AGENTS.md remains sha256 2465c6eb9102abe61b36154402a0f095a65a0e06a889873875c265c2fa39afb2. git status shows only the untracked motif/ capsule and system_logs.logarchive/. No brand art was created and Kage was not committed."
+    },
+    {
+      "id": "github-actions",
+      "result": "deferred",
+      "evidence": "No workflow was added. The self-hosted runner label is still unconfirmed, so installer smoke stays local."
+    }
+  ]
+}
