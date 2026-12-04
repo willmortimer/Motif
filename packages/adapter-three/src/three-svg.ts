@@ -1,4 +1,5 @@
-import { JSDOM } from "jsdom";
+import { createRequire } from "node:module";
+
 import {
   BoxGeometry,
   Color,
@@ -17,7 +18,10 @@ export type ThreeSvgSceneFn = (scene: {
   height: number;
 }) => void;
 
+const require = createRequire(import.meta.url);
+
 function installDom(): () => void {
+  const { JSDOM } = require("jsdom") as typeof import("jsdom");
   const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
   const previous = {
     window: globalThis.window,

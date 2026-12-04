@@ -1,4 +1,13 @@
-import { createCanvas, type Canvas } from "canvas";
+import { createRequire } from "node:module";
+
+import type { Canvas } from "canvas";
+
+const require = createRequire(import.meta.url);
+
+function createNodeCanvas(width: number, height: number): Canvas {
+  const { createCanvas } = require("canvas") as typeof import("canvas");
+  return createCanvas(width, height);
+}
 
 export interface P5SketchSurface {
   readonly width: number;
@@ -61,7 +70,7 @@ class P5NodeRuntime implements P5SketchSurface {
   createCanvas(width: number, height: number): void {
     this.width = width;
     this.height = height;
-    this.canvas = createCanvas(width, height);
+    this.canvas = createNodeCanvas(width, height);
     this.ctx = this.canvas.getContext("2d") as unknown as CanvasRenderingContext2D;
   }
 

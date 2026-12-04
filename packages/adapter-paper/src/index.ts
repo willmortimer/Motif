@@ -6,15 +6,28 @@
  * Designs should call these helpers and return an SVG string from `render()`.
  */
 
-import paper from "paper-jsdom";
+import { createRequire } from "node:module";
 
-export type PaperScope = typeof paper;
+const require = createRequire(import.meta.url);
+
+export type PaperScope = typeof import("paper-jsdom")["default"];
 export type PaperSize = { width: number; height: number };
+
+let paperModule: PaperScope | undefined;
+
+function loadPaper(): PaperScope {
+  if (paperModule === undefined) {
+    paperModule = require("paper-jsdom") as PaperScope;
+  }
+  return paperModule;
+}
 
 /**
  * Create an isolated Paper.js scope sized to the design canvas.
+ * Paper.js loads on first use so importing this package does not start node-canvas.
  */
 export function createPaperScope(size: PaperSize): PaperScope {
+  const paper = loadPaper();
   const scope = new paper.PaperScope();
   scope.setup(new scope.Size(size.width, size.height));
   return scope;
@@ -52,5 +65,3 @@ export function renderPaperSvg(
   draw(scope);
   return exportPaperSvg(scope);
 }
-
-export { paper };

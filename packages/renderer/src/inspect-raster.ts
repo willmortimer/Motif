@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import { loadSharp } from "./load-sharp.ts";
 
 export interface RasterInspection {
   width: number;
@@ -18,6 +18,7 @@ export interface RasterInspection {
 export async function inspectRaster(
   data: Uint8Array,
 ): Promise<RasterInspection> {
+  const sharp = await loadSharp();
   const image = sharp(data);
   const metadata = await image.metadata();
   const width = metadata.width;

@@ -10,7 +10,7 @@
     "src"
   ],
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --exclude src/adapters-registry.test.ts && vitest run src/adapters-registry.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

@@ -1,5 +1,6 @@
 /// <reference path="./paper-jsdom.d.ts" />
-import paper from "paper-jsdom";
+import { createRequire } from "node:module";
+
 import { pathToSvgD } from "./svg-path.js";
 import type {
   GeometryBackend,
@@ -41,9 +42,15 @@ type PaperPath = PaperItem;
 
 let sharedScope: PaperScopeInstance | null = null;
 
+const require = createRequire(import.meta.url);
+
+function loadPaper(): PaperScope {
+  return require("paper-jsdom") as PaperScope;
+}
+
 function getScope(): PaperScopeInstance {
   if (sharedScope) return sharedScope;
-  const scope = new (paper as PaperScope).PaperScope();
+  const scope = new (loadPaper()).PaperScope();
   scope.setup(new scope.Size(1, 1));
   sharedScope = scope;
   return scope;

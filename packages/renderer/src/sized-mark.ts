@@ -1,6 +1,5 @@
-import sharp from "sharp";
-
 import { markGroup, svgDocument } from "./boards/svg-utils.ts";
+import { loadSharp } from "./load-sharp.ts";
 import { normalizeSvg } from "./normalize.ts";
 import { rasterizeSvgToPng } from "./rasterize.ts";
 
@@ -39,6 +38,7 @@ export async function resizePng(
   width: number,
   height: number = width,
 ): Promise<Uint8Array> {
+  const sharp = await loadSharp();
   const buffer = await sharp(png)
     .resize(width, height, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png()

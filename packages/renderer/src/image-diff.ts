@@ -1,5 +1,4 @@
-import sharp from "sharp";
-
+import { loadSharp } from "./load-sharp.ts";
 import { normalizeSvg, type NormalizeSvgResult } from "./normalize.ts";
 
 export type ImageDiffMode = "pixel" | "alpha";
@@ -104,6 +103,7 @@ export async function diffPngImages(
   rightPng: Uint8Array,
   mode: ImageDiffMode = "pixel",
 ): Promise<RasterDiffResult> {
+  const sharp = await loadSharp();
   const leftImage = sharp(leftPng).ensureAlpha();
   const rightImage = sharp(rightPng).ensureAlpha();
   const leftMeta = await leftImage.metadata();

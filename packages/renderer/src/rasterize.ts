@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { Resvg } from "@resvg/resvg-js";
-import sharp from "sharp";
 
 import { readSvgSize } from "./boards/svg-utils.ts";
+import { loadSharp } from "./load-sharp.ts";
 import {
   motifSvgBatch,
   motifSvgRender,
@@ -283,6 +283,7 @@ async function encodeWithSharp(
   pngData: Uint8Array,
   format: Exclude<RasterFormat, "png">,
 ): Promise<RasterizedImage> {
+  const sharp = await loadSharp();
   let pipeline = sharp(pngData);
   switch (format) {
     case "webp":

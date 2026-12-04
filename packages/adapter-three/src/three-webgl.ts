@@ -1,4 +1,5 @@
-import { createCanvas } from "canvas";
+import { createRequire } from "node:module";
+
 import {
   BoxGeometry,
   Color,
@@ -17,8 +18,15 @@ export type ThreeWebglSceneFn = (scene: {
   height: number;
 }) => void;
 
+const require = createRequire(import.meta.url);
+
+function createNodeCanvas(width: number, height: number) {
+  const { createCanvas } = require("canvas") as typeof import("canvas");
+  return createCanvas(width, height);
+}
+
 function createWebglCanvas(width: number, height: number) {
-  const canvas = createCanvas(width, height);
+  const canvas = createNodeCanvas(width, height);
   const context = (canvas as unknown as {
     getContext(contextId: "webgl" | "experimental-webgl", options?: {
       preserveDrawingBuffer?: boolean;
